@@ -1,0 +1,388 @@
+// ──────────────────────────────────────────────────────────────────────────
+//  SKU Rules — White Label SKU Generator (Lighting Fixtures)
+//  Migrated from SKU_Generator_WhiteLabel_5.html. Single source of truth for
+//  segment options, translation maps and the SKU / description builder.
+// ──────────────────────────────────────────────────────────────────────────
+
+export interface SkuOption {
+  /** Code stored in the SKU / used as the option value. */
+  value: string;
+  /** Human label shown in the dropdown. */
+  label: string;
+  /** Optional optgroup the option belongs to. */
+  group?: string;
+}
+
+/** Mutable shape of the form state that feeds the builder. */
+export interface SkuState {
+  series: string;
+  dim: string;        // standard format code or 'CUSTOM'
+  dimCustom: string;  // custom dimension when dim === 'CUSTOM'
+  shape: string;
+  length: string;     // linear only (shape === 'L')
+  source: string;
+  socket: string;
+  trim: string;
+  color: string;
+  cri: string;
+  cct: string;
+  optic: string;
+  watts: string;
+  driver: string;
+  driverV: string;
+  ctrl: string;
+  version: string;
+}
+
+export const EMPTY_SKU_STATE: SkuState = {
+  series: '',
+  dim: '',
+  dimCustom: '',
+  shape: '',
+  length: '',
+  source: '',
+  socket: '',
+  trim: '',
+  color: '',
+  cri: '',
+  cct: '',
+  optic: '',
+  watts: '',
+  driver: '',
+  driverV: '',
+  ctrl: '',
+  version: '',
+};
+
+// ── Translation maps (code → human description) ─────────────────────────────
+export const T = {
+  source: { LED: 'LED', HAL: 'Halogen', RTF: 'Retrofit', MOD: 'Module' },
+  socket: {
+    MOD: 'integrated module',
+    GU10: 'GU10 socket',
+    'GU5.3': 'GU5.3 socket',
+    E26: 'E26 socket',
+    E27: 'E27 socket',
+    G13: 'G13 (T8)',
+    G5: 'G5 (T5)',
+  },
+  trim: { TRM: 'Trimmed', TRL: 'Trimless' },
+  color: {
+    WH: 'White',
+    BK: 'Black',
+    BZ: 'Bronze',
+    GD: 'Gold',
+    CH: 'Chrome',
+    SN: 'Satin Nickel',
+    GR: 'Gray',
+    'WH/BK': 'White trim / Black diffuser',
+    'BK/WH': 'Black trim / White diffuser',
+    'BZ/WH': 'Bronze trim / White diffuser',
+    'GD/WH': 'Gold trim / White diffuser',
+  },
+  cri: { CR80: 'CRI 80+', CR90: 'CRI 90+', CR95: 'CRI 95+', CR100: 'CRI 100' },
+  cct: {
+    CT22: '2200K warm amber',
+    CT27: '2700K warm white',
+    CT30: '3000K soft white',
+    CT35: '3500K neutral',
+    CT40: '4000K cool white',
+    CT50: '5000K daylight',
+    CTUN: 'Tunable white',
+  },
+  optic: {
+    OP10: '10° beam',
+    OP15: '15° beam',
+    OP24: '24° beam',
+    OP25: '25° beam',
+    OP36: '36° beam',
+    OP50: '50° beam',
+    OP60: '60° beam',
+    OP90: '90° beam',
+    OP112: '112° beam',
+  },
+  watts: {
+    WT3: '3W',
+    WT4: '4W',
+    WT6: '6W',
+    WT7: '7W',
+    WT9: '9W',
+    WT10: '10W',
+    WT12: '12W',
+    WT13: '13W',
+    WT15: '15W',
+    WT20: '20W',
+    WT30: '30W',
+    WT35: '35W',
+    WT50: '50W',
+  },
+  driver: {
+    INT: 'Integrated driver',
+    EXT: 'External driver',
+    RMCC: 'Remote CC driver',
+    RMCV: 'Remote CV driver',
+  },
+  driverV: {
+    '120V': '120V',
+    '240V': '240V',
+    '277V': '277V',
+    '24V': '24V DC',
+    '12V': '12V DC',
+    '32V': '32V AC',
+    '180MA': '180mA',
+    '250MA': '250mA',
+    '350MA': '350mA',
+    '500MA': '500mA',
+    '700MA': '700mA',
+    '900MA': '900mA',
+  },
+  ctrl: {
+    ND: 'Non-dimmable',
+    PHD: 'Phase dimmable',
+    '010': '0–10V dimming',
+    DALI: 'DALI',
+    DMX: 'DMX',
+    RFD: 'RF dimmable',
+  },
+  shape: { R: 'Round', S: 'Square', L: 'Linear', RT: 'Rectangular' },
+  version: { V2: 'Version 2', V3: 'Version 3', V4: 'Version 4' },
+} as const;
+
+type TMap = keyof typeof T;
+
+function translate(map: TMap, key: string): string | null {
+  if (!key) return null;
+  const dict = T[map] as Record<string, string>;
+  return dict[key] ?? key;
+}
+
+// ── Dropdown option lists (with optgroups where the HTML used them) ──────────
+export const DIM_OPTIONS: SkuOption[] = [
+  { value: 'MR16', label: 'MR16', group: 'Standard lamp formats' },
+  { value: 'MR11', label: 'MR11', group: 'Standard lamp formats' },
+  { value: 'A19', label: 'A19', group: 'Standard lamp formats' },
+  { value: 'A21', label: 'A21', group: 'Standard lamp formats' },
+  { value: 'PAR16', label: 'PAR16', group: 'Standard lamp formats' },
+  { value: 'PAR20', label: 'PAR20', group: 'Standard lamp formats' },
+  { value: 'PAR30', label: 'PAR30', group: 'Standard lamp formats' },
+  { value: 'PAR38', label: 'PAR38', group: 'Standard lamp formats' },
+  { value: 'BR30', label: 'BR30', group: 'Standard lamp formats' },
+  { value: 'BR40', label: 'BR40', group: 'Standard lamp formats' },
+  { value: 'T8', label: 'T8', group: 'Standard lamp formats' },
+  { value: 'T5', label: 'T5', group: 'Standard lamp formats' },
+  { value: 'CUSTOM', label: 'Custom — enter below', group: 'Custom size' },
+];
+
+export const SHAPE_OPTIONS: SkuOption[] = [
+  { value: 'R', label: 'R – Round' },
+  { value: 'S', label: 'S – Square' },
+  { value: 'L', label: 'L – Linear' },
+  { value: 'RT', label: 'RT – Rectangular' },
+];
+
+export const SOURCE_OPTIONS: SkuOption[] = [
+  { value: 'LED', label: 'LED' },
+  { value: 'HAL', label: 'HAL – Halogen' },
+  { value: 'RTF', label: 'RTF – Retrofit' },
+  { value: 'MOD', label: 'MOD – Module' },
+];
+
+export const SOCKET_OPTIONS: SkuOption[] = [
+  { value: 'MOD', label: 'MOD – Integrated module' },
+  { value: 'GU10', label: 'GU10' },
+  { value: 'GU5.3', label: 'GU5.3 (MR16)' },
+  { value: 'E26', label: 'E26' },
+  { value: 'E27', label: 'E27' },
+  { value: 'G13', label: 'G13 (T8)' },
+  { value: 'G5', label: 'G5 (T5)' },
+];
+
+export const TRIM_OPTIONS: SkuOption[] = [
+  { value: 'TRM', label: 'TRM – Trimmed' },
+  { value: 'TRL', label: 'TRL – Trimless' },
+];
+
+export const COLOR_OPTIONS: SkuOption[] = [
+  { value: 'WH', label: 'WH – White', group: 'Single color' },
+  { value: 'BK', label: 'BK – Black', group: 'Single color' },
+  { value: 'BZ', label: 'BZ – Bronze', group: 'Single color' },
+  { value: 'GD', label: 'GD – Gold', group: 'Single color' },
+  { value: 'CH', label: 'CH – Chrome', group: 'Single color' },
+  { value: 'SN', label: 'SN – Satin Nickel', group: 'Single color' },
+  { value: 'GR', label: 'GR – Gray', group: 'Single color' },
+  { value: 'WH/BK', label: 'WH/BK – White trim · Black diffuser', group: 'Two-tone (Trim / Diffuser)' },
+  { value: 'BK/WH', label: 'BK/WH – Black trim · White diffuser', group: 'Two-tone (Trim / Diffuser)' },
+  { value: 'BZ/WH', label: 'BZ/WH – Bronze trim · White diffuser', group: 'Two-tone (Trim / Diffuser)' },
+  { value: 'GD/WH', label: 'GD/WH – Gold trim · White diffuser', group: 'Two-tone (Trim / Diffuser)' },
+];
+
+export const CRI_OPTIONS: SkuOption[] = [
+  { value: 'CR80', label: 'CR80 – CRI 80+' },
+  { value: 'CR90', label: 'CR90 – CRI 90+' },
+  { value: 'CR95', label: 'CR95 – CRI 95+' },
+  { value: 'CR100', label: 'CR100 – CRI 100' },
+];
+
+export const CCT_OPTIONS: SkuOption[] = [
+  { value: 'CT22', label: 'CT22 – 2200K warm amber' },
+  { value: 'CT27', label: 'CT27 – 2700K warm white' },
+  { value: 'CT30', label: 'CT30 – 3000K soft white' },
+  { value: 'CT35', label: 'CT35 – 3500K neutral' },
+  { value: 'CT40', label: 'CT40 – 4000K cool white' },
+  { value: 'CT50', label: 'CT50 – 5000K daylight' },
+  { value: 'CTUN', label: 'CTUN – Tunable white' },
+];
+
+export const OPTIC_OPTIONS: SkuOption[] = [
+  { value: 'OP10', label: 'OP10 – 10°' },
+  { value: 'OP15', label: 'OP15 – 15°' },
+  { value: 'OP24', label: 'OP24 – 24°' },
+  { value: 'OP25', label: 'OP25 – 25°' },
+  { value: 'OP36', label: 'OP36 – 36°' },
+  { value: 'OP50', label: 'OP50 – 50°' },
+  { value: 'OP60', label: 'OP60 – 60°' },
+  { value: 'OP90', label: 'OP90 – 90°' },
+  { value: 'OP112', label: 'OP112 – 112°' },
+];
+
+export const WATTS_OPTIONS: SkuOption[] = [
+  { value: 'WT3', label: 'WT3 – 3W' },
+  { value: 'WT4', label: 'WT4 – 4W' },
+  { value: 'WT6', label: 'WT6 – 6W' },
+  { value: 'WT7', label: 'WT7 – 7W' },
+  { value: 'WT9', label: 'WT9 – 9W' },
+  { value: 'WT10', label: 'WT10 – 10W' },
+  { value: 'WT12', label: 'WT12 – 12W' },
+  { value: 'WT13', label: 'WT13 – 13W' },
+  { value: 'WT15', label: 'WT15 – 15W' },
+  { value: 'WT20', label: 'WT20 – 20W' },
+  { value: 'WT30', label: 'WT30 – 30W' },
+  { value: 'WT35', label: 'WT35 – 35W' },
+  { value: 'WT50', label: 'WT50 – 50W' },
+];
+
+export const DRIVER_OPTIONS: SkuOption[] = [
+  { value: 'INT', label: 'INT – Integrated' },
+  { value: 'EXT', label: 'EXT – External' },
+  { value: 'RMCC', label: 'RMCC – Remote constant current' },
+  { value: 'RMCV', label: 'RMCV – Remote constant voltage' },
+];
+
+export const DRIVER_V_OPTIONS: SkuOption[] = [
+  { value: '120V', label: '120V', group: 'Voltage' },
+  { value: '240V', label: '240V', group: 'Voltage' },
+  { value: '277V', label: '277V', group: 'Voltage' },
+  { value: '24V', label: '24V DC', group: 'Voltage' },
+  { value: '12V', label: '12V DC', group: 'Voltage' },
+  { value: '32V', label: '32V AC', group: 'Voltage' },
+  { value: '180MA', label: '180mA', group: 'Constant current' },
+  { value: '250MA', label: '250mA', group: 'Constant current' },
+  { value: '350MA', label: '350mA', group: 'Constant current' },
+  { value: '500MA', label: '500mA', group: 'Constant current' },
+  { value: '700MA', label: '700mA', group: 'Constant current' },
+  { value: '900MA', label: '900mA', group: 'Constant current' },
+];
+
+export const CTRL_OPTIONS: SkuOption[] = [
+  { value: 'ND', label: 'ND – Non-dimmable' },
+  { value: 'PHD', label: 'PHD – Phase dimmable' },
+  { value: '010', label: '010 – 0–10V dimming' },
+  { value: 'DALI', label: 'DALI' },
+  { value: 'DMX', label: 'DMX' },
+  { value: 'RFD', label: 'RFD – RF dimmable' },
+];
+
+export const VERSION_OPTIONS: SkuOption[] = [
+  { value: 'V2', label: 'V2' },
+  { value: 'V3', label: 'V3' },
+  { value: 'V4', label: 'V4' },
+];
+
+// ── Builder ─────────────────────────────────────────────────────────────────
+export interface SkuSegment {
+  val: string;
+  inShort: boolean;
+  desc: string | null;
+}
+
+export interface SkuResult {
+  shortCode: string;
+  longCode: string;
+  shortDesc: string;
+  longDesc: string;
+  segments: SkuSegment[];
+}
+
+/**
+ * Build SHORT + LONG SKU codes and human descriptions from form state.
+ * Logic mirrors build() in SKU_Generator_WhiteLabel_5.html exactly.
+ */
+export function buildSku(state: SkuState): SkuResult {
+  const dimRaw = state.dim === 'CUSTOM' ? state.dimCustom.trim() : state.dim.trim();
+  const shape = state.shape.trim();
+  const length = state.length.trim();
+  const driver = state.driver.trim();
+  const driverV = state.driverV.trim();
+  const series = state.series.trim();
+
+  const segs: SkuSegment[] = [];
+  const add = (val: string, inShort: boolean, desc: string | null) => {
+    if (val) segs.push({ val, inShort, desc });
+  };
+
+  // 1 · Series
+  add(series, true, series || null);
+
+  // 2 · Size + shape
+  let dimSeg = dimRaw;
+  if (dimSeg && shape) dimSeg += shape;
+  let dimDesc: string | null = dimRaw ? dimRaw : null;
+  if (dimDesc && shape) dimDesc += ' ' + (T.shape[shape as keyof typeof T.shape] || shape);
+  if (length && shape === 'L' && dimDesc) dimDesc += ' ' + length + 'mm';
+  add(dimSeg, true, dimDesc);
+
+  // 3 · Length (linear only — already merged into dimDesc)
+  if (shape === 'L' && length) add(length, true, null);
+
+  // 4 · Source / socket / trim / color (short + long)
+  add(state.source.trim(), true, translate('source', state.source.trim()));
+  add(state.socket.trim(), true, translate('socket', state.socket.trim()));
+  add(state.trim.trim(), true, translate('trim', state.trim.trim()));
+  add(state.color.trim(), true, translate('color', state.color.trim()));
+
+  // 5 · Long-only segments
+  add(state.cri.trim(), false, translate('cri', state.cri.trim()));
+  add(state.cct.trim(), false, translate('cct', state.cct.trim()));
+  add(state.optic.trim(), false, translate('optic', state.optic.trim()));
+  add(state.watts.trim(), false, translate('watts', state.watts.trim()));
+
+  if (driver) {
+    const driverDesc =
+      (translate('driver', driver) ?? '') +
+      (driverV ? ' / ' + (T.driverV[driverV as keyof typeof T.driverV] || driverV) : '');
+    add(driver, false, driverDesc);
+    if (driverV) add(driverV, false, null); // desc already merged above
+  }
+
+  add(state.ctrl.trim(), false, translate('ctrl', state.ctrl.trim()));
+  add(state.version.trim(), false, translate('version', state.version.trim()));
+
+  const shortSegs = segs.filter((s) => s.inShort).map((s) => s.val);
+  const longSegs = segs.map((s) => s.val);
+  const shortDesc = segs
+    .filter((s) => s.inShort && s.desc)
+    .map((s) => s.desc)
+    .join(' / ');
+  const longDesc = segs
+    .filter((s) => s.desc)
+    .map((s) => s.desc)
+    .join(' / ');
+
+  return {
+    shortCode: shortSegs.join('-'),
+    longCode: longSegs.join('-'),
+    shortDesc,
+    longDesc,
+    segments: segs,
+  };
+}
