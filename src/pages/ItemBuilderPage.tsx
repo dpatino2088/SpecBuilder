@@ -1,15 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useReactToPrint } from 'react-to-print';
-import { FittedSheetPreview, SpecSheetPreview } from '../components/SpecSheetPreview';
 import { Section, SkuFields } from '../components/SkuFields';
 import { Field, Select } from '../components/ui';
-import {
-  FileInput,
-  LabeledText,
-  LabeledTextarea,
-  SectionCard,
-} from '../components/formControls';
+import { FileInput, LabeledText, LabeledTextarea, SectionCard } from '../components/formControls';
+import { ProductOverview } from '../components/ProductOverview';
+import { Icon } from '../components/icons';
 import type { SkuState } from '../lib/skuRules';
 import {
   composeDescription,
@@ -23,74 +18,30 @@ import { useBrands } from '../lib/brandsApi';
 import { useRequestItem, useSaveRequestItem } from '../lib/itemsApi';
 
 type TabId =
-  | 'preview'
   | 'general'
   | 'imagenes'
   | 'configuraciones'
   | 'tecnicos'
   | 'certificaciones'
-  | 'notas';
+  | 'notas'
+  | 'overview';
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'preview', label: 'Preview' },
   { id: 'general', label: 'General data' },
   { id: 'imagenes', label: 'Images' },
   { id: 'configuraciones', label: 'Configurations' },
   { id: 'tecnicos', label: 'Technical data' },
   { id: 'certificaciones', label: 'Certifications' },
   { id: 'notas', label: 'Final notes' },
+  { id: 'overview', label: 'Overview' },
 ];
 
 const tabBtn = (active: boolean) =>
-  'rounded-lg px-3 py-1.5 text-xs font-medium transition ' +
-  (active ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200');
+  'rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition ' +
+  (active ? 'bg-neutral-900 text-white' : 'text-neutral-500 hover:bg-neutral-100');
 
 const MOUNTING_SELECT_OPTIONS = MONTAJE_OPTIONS.map((o) => ({ value: o, label: o }));
 const CURRENCY_OPTIONS = ['USD', 'EUR', 'COP', 'MXN'].map((c) => ({ value: c, label: c }));
-
-// Native browser print: the sheet is rendered by the real browser engine, so
-// Grid / aspect-ratio / gap match the on-screen Viewer exactly.
-const PRINT_PAGE_STYLE = `
-  @page { size: letter; margin: 0; }
-  @media print {
-    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    .specsheet-scope { display: block !important; }
-    .specsheet-scope .sheet {
-      width: auto !important;
-      min-height: 0 !important;
-      padding: 0 1.5cm !important;
-      margin: 0 !important;
-      box-shadow: none !important;
-      border-radius: 0 !important;
-    }
-    .specsheet-scope .print-frame { display: table !important; width: 100% !important; border-collapse: collapse !important; }
-    .specsheet-scope .print-frame > thead { display: table-header-group !important; }
-    .specsheet-scope .print-frame > tbody { display: table-row-group !important; }
-    .specsheet-scope .print-frame > tfoot { display: table-footer-group !important; }
-    .specsheet-scope .print-frame > thead > tr,
-    .specsheet-scope .print-frame > tbody > tr,
-    .specsheet-scope .print-frame > tfoot > tr { display: table-row !important; }
-    .specsheet-scope .print-frame > thead > tr > td,
-    .specsheet-scope .print-frame > tbody > tr > td,
-    .specsheet-scope .print-frame > tfoot > tr > td { display: table-cell !important; }
-    .specsheet-scope .print-vspace { height: 1.5cm !important; }
-
-    .specsheet-scope .sheet-header { break-inside: avoid; }
-    .specsheet-scope h2 { break-after: avoid; break-inside: avoid; }
-    .specsheet-scope .sheet table:not(.print-frame) thead { display: table-header-group; }
-    .specsheet-scope tr:not(.frame-row),
-    .specsheet-scope th,
-    .specsheet-scope td:not(.frame-cell) { break-inside: avoid; }
-    .specsheet-scope .code-box,
-    .specsheet-scope .icon-row,
-    .specsheet-scope .diagram,
-    .specsheet-scope .notes,
-    .specsheet-scope .footer-note,
-    .specsheet-scope .summary-table,
-    .specsheet-scope .icon { break-inside: avoid; }
-  }
-`;
 
 export function ItemBuilderPage() {
   const { requestId, itemId } = useParams<{ requestId: string; itemId: string }>();
@@ -103,11 +54,8 @@ export function ItemBuilderPage() {
 
   const [data, setData] = useState<SpecSheetData>(() => createDefaultSpecSheet());
   const [tab, setTab] = useState<TabId>('general');
-  const [exporting, setExporting] = useState(false);
   const loadedRef = useRef<string | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
 
-  // Load an existing item once when its row arrives.
   useEffect(() => {
     if (itemId && detailQuery.data && loadedRef.current !== itemId) {
       loadedRef.current = itemId;
@@ -132,7 +80,6 @@ export function ItemBuilderPage() {
     [brandsQuery.data],
   );
 
-  // repeaters
   const updateConfig = (i: number, patch: Partial<ConfigRow>) =>
     setData((p) => ({
       ...p,
@@ -156,17 +103,6 @@ export function ItemBuilderPage() {
     if (isNew) navigate(`/requests/${requestId}/items/${row.id}`, { replace: true });
   }
 
-  const handlePrint = useReactToPrint({
-    contentRef: sheetRef as unknown as RefObject<Element | Text | null | undefined>,
-    documentTitle: (data.productName || data.name || 'product').trim() || 'product',
-    pageStyle: PRINT_PAGE_STYLE,
-    onBeforePrint: async () => {
-      setExporting(true);
-    },
-    onAfterPrint: () => setExporting(false),
-    onPrintError: () => setExporting(false),
-  });
-
   const loading = Boolean(itemId) && detailQuery.isLoading && !detailQuery.data;
 
   if (loading) {
@@ -174,48 +110,41 @@ export function ItemBuilderPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Sticky header: actions + tabs */}
-      <div className="sticky top-16 z-10 -mx-6 border-b border-[var(--color-line)] bg-white/95 px-6 py-3 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div>
+        <button
+          onClick={() => navigate(`/requests/${requestId}`)}
+          className="mb-2 text-xs font-medium text-neutral-500 hover:text-neutral-900"
+        >
+          ← Back to request
+        </button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-base font-semibold tracking-tight">
+            <h1 className="text-2xl font-bold uppercase tracking-tight text-neutral-900">
               {isNew ? 'New product' : data.productName || 'Product'}
             </h1>
-            <p className="text-xs text-neutral-500">
-              {data.manufacturerSku ? `SKU: ${data.manufacturerSku}` : 'Enter the product details'}
+            <p className="mt-0.5 text-xs text-neutral-500">
+              {data.manufacturerSku ? `SKU: ${data.manufacturerSku}` : 'Enter the product details to create it in the ERP catalog'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate(`/requests/${requestId}`)}
-              className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:border-neutral-400"
-            >
-              ← Back to request
-            </button>
-            <button
-              onClick={() => handlePrint()}
-              disabled={exporting}
-              className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-neutral-400 disabled:opacity-50"
-            >
-              {exporting ? 'Preparing…' : 'Print / PDF'}
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={save.isPending}
-              className="rounded-lg bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
-            >
-              {save.isPending ? 'Saving…' : 'Save'}
-            </button>
-          </div>
+          <button
+            onClick={handleSave}
+            disabled={save.isPending}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-5 py-2 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
+          >
+            <Icon name="check" /> {save.isPending ? 'Saving…' : 'Save'}
+          </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={tabBtn(tab === t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--color-line)] pb-3">
+        {TABS.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} className={tabBtn(tab === t.id)}>
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {save.isError && (
@@ -225,13 +154,6 @@ export function ItemBuilderPage() {
       )}
 
       <div className="mx-auto w-full max-w-4xl">
-        {/* Preview */}
-        <div hidden={tab !== 'preview'}>
-          <div className="rounded-2xl border border-[var(--color-line)] bg-neutral-100 p-4">
-            <FittedSheetPreview data={data} />
-          </div>
-        </div>
-
         {/* General data */}
         <div hidden={tab !== 'general'} className="flex flex-col gap-4">
           <SectionCard title="Product">
@@ -269,13 +191,13 @@ export function ItemBuilderPage() {
           <div className="px-1">
             <h2 className="text-sm font-semibold tracking-tight">Attributes</h2>
             <p className="mt-0.5 text-[11px] text-neutral-500">
-              Capture the product attributes; they feed the technical sheet and the auto-suggested description.
+              Capture the product attributes; they feed the specs and the auto-suggested description.
             </p>
           </div>
 
           <SkuFields state={data.sku} onChange={setSku} />
 
-          <Section n={7} title="Mounting" scope="sheet" scopeLabel="Sheet only">
+          <Section n={7} title="Mounting" scope="sheet" scopeLabel="Product">
             <Field label="Mounting type" badge={{ text: 'if applicable', tone: 'opt' }}>
               <Select
                 value={data.montaje}
@@ -331,11 +253,9 @@ export function ItemBuilderPage() {
         {/* Images */}
         <div hidden={tab !== 'imagenes'}>
           <SectionCard title="Images">
-            <FileInput label="Main render" hasValue={!!data.photoDataUrl} onFile={(d) => set('photoDataUrl', d)} onClear={() => set('photoDataUrl', '')} />
+            <FileInput label="Product image" hasValue={!!data.photoDataUrl} onFile={(d) => set('photoDataUrl', d)} onClear={() => set('photoDataUrl', '')} />
             {data.photoDataUrl && <img src={data.photoDataUrl} alt="" className="max-h-40 rounded-lg border border-neutral-200 object-contain" />}
-            <FileInput label="Logo" hasValue={!!data.logoDataUrl} onFile={(d) => set('logoDataUrl', d)} onClear={() => set('logoDataUrl', '')} />
-            {data.logoDataUrl && <img src={data.logoDataUrl} alt="" className="max-h-24 rounded-lg border border-neutral-200 object-contain" />}
-            <FileInput label="Photometry" hasValue={!!data.diagramDataUrl} onFile={(d) => set('diagramDataUrl', d)} onClear={() => set('diagramDataUrl', '')} />
+            <FileInput label="Photometry / diagram" hasValue={!!data.diagramDataUrl} onFile={(d) => set('diagramDataUrl', d)} onClear={() => set('diagramDataUrl', '')} />
             {data.diagramDataUrl && <img src={data.diagramDataUrl} alt="" className="max-h-40 rounded-lg border border-neutral-200 object-contain" />}
           </SectionCard>
         </div>
@@ -404,11 +324,11 @@ export function ItemBuilderPage() {
             <LabeledText label="Legal note / footer" value={data.footerNote} onChange={(v) => set('footerNote', v)} />
           </SectionCard>
         </div>
-      </div>
 
-      {/* Off-screen natural-size sheet used as the PDF source. */}
-      <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
-        <SpecSheetPreview ref={sheetRef} data={data} />
+        {/* Overview (ready to create in Plan Drive) */}
+        <div hidden={tab !== 'overview'}>
+          <ProductOverview data={data} />
+        </div>
       </div>
     </div>
   );
