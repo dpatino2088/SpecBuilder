@@ -13,7 +13,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (session) {
-    const from = (location.state as { from?: string } | null)?.from ?? '/sku';
+    const from = (location.state as { from?: string } | null)?.from ?? '/specs';
     return <Navigate to={from} replace />;
   }
 
@@ -27,7 +27,7 @@ export function LoginPage() {
       setError(error);
       return;
     }
-    navigate('/sku', { replace: true });
+    navigate('/specs', { replace: true });
   }
 
   return (

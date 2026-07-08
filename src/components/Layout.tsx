@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useProfile } from '../lib/profileApi';
 
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
   'rounded-lg px-3 py-1.5 text-sm font-medium transition ' +
@@ -7,20 +8,24 @@ const navItemClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout() {
   const { user, signOut } = useAuth();
+  const { data: profile } = useProfile();
+  const isAdmin = profile?.role === 'admin';
 
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b border-[var(--color-line)] bg-white/85 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3">
           <div className="flex items-center gap-6">
             <span className="text-sm font-semibold tracking-tight">SpecBuilder</span>
             <nav className="flex items-center gap-1">
-              <NavLink to="/sku" className={navItemClass}>
-                SKU Generator
-              </NavLink>
               <NavLink to="/specs" className={navItemClass}>
-                Spec Sheets
+                Spec sheets
               </NavLink>
+              {isAdmin && (
+                <NavLink to="/users" className={navItemClass}>
+                  Users
+                </NavLink>
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-3">
@@ -37,7 +42,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-8">
+      <main className="mx-auto max-w-7xl px-6 py-8">
         <Outlet />
       </main>
     </div>

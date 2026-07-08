@@ -156,6 +156,25 @@ function translate(map: TMap, key: string): string | null {
   return dict[key] ?? key;
 }
 
+/** Human label for a color code (e.g. "WH" → "White", "WH/BK" → "White trim / Black diffuser"). */
+export function skuColorName(code: string): string {
+  const c = code.trim();
+  if (!c) return '';
+  return (T.color as Record<string, string>)[c] ?? c;
+}
+
+/** Readable Driver / Control summary from the SKU (e.g. "Remote CC driver / 120V / 0–10V dimming"). */
+export function skuDriverControlText(state: SkuState): string {
+  const parts: string[] = [];
+  const driver = state.driver.trim();
+  if (driver) parts.push((T.driver as Record<string, string>)[driver] ?? driver);
+  const driverV = state.driverV.trim();
+  if (driverV) parts.push((T.driverV as Record<string, string>)[driverV] ?? driverV);
+  const ctrl = state.ctrl.trim();
+  if (ctrl) parts.push((T.ctrl as Record<string, string>)[ctrl] ?? ctrl);
+  return parts.join(' / ');
+}
+
 // ── Dropdown option lists (with optgroups where the HTML used them) ──────────
 export const DIM_OPTIONS: SkuOption[] = [
   { value: 'MR16', label: 'MR16', group: 'Standard lamp formats' },
@@ -308,6 +327,9 @@ export interface SkuSegment {
 export interface SkuResult {
   shortCode: string;
   longCode: string;
+  /** Short SKU raw segments after the series, space-joined (e.g. "65R GU10 WH").
+   *  Used to build the commercial Name as `${productName} ${shortBody}`. */
+  shortBody: string;
   shortDesc: string;
   longDesc: string;
   segments: SkuSegment[];
@@ -369,6 +391,8 @@ export function buildSku(state: SkuState): SkuResult {
 
   const shortSegs = segs.filter((s) => s.inShort).map((s) => s.val);
   const longSegs = segs.map((s) => s.val);
+  // Name body = short raw segments without the leading series code.
+  const shortBody = (series && shortSegs[0] === series ? shortSegs.slice(1) : shortSegs).join(' ');
   const shortDesc = segs
     .filter((s) => s.inShort && s.desc)
     .map((s) => s.desc)
@@ -381,6 +405,7 @@ export function buildSku(state: SkuState): SkuResult {
   return {
     shortCode: shortSegs.join('-'),
     longCode: longSegs.join('-'),
+    shortBody,
     shortDesc,
     longDesc,
     segments: segs,

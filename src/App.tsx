@@ -2,8 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
-import { SkuGeneratorPage } from './pages/SkuGeneratorPage';
+import { SheetsListPage } from './pages/SheetsListPage';
 import { SpecSheetPage } from './pages/SpecSheetPage';
+import { UsersPage } from './pages/UsersPage';
 
 export default function App() {
   return (
@@ -16,11 +17,13 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/sku" element={<SkuGeneratorPage />} />
-        <Route path="/specs" element={<SpecSheetPage />} />
+        <Route path="/specs" element={<SheetsListPage />} />
+        <Route path="/specs/new" element={<SpecSheetPage />} />
+        <Route path="/specs/:id" element={<SpecSheetPage />} />
+        <Route path="/users" element={<UsersPage />} />
       </Route>
-      <Route path="/" element={<Navigate to="/sku" replace />} />
-      <Route path="*" element={<Navigate to="/sku" replace />} />
+      <Route path="/" element={<Navigate to="/specs" replace />} />
+      <Route path="*" element={<Navigate to="/specs" replace />} />
     </Routes>
   );
 }
