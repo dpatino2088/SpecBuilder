@@ -5,7 +5,7 @@
 // ──────────────────────────────────────────────────────────────────────────
 
 import type { SkuState } from './skuRules';
-import { EMPTY_SKU_STATE } from './skuRules';
+import { buildSku, EMPTY_SKU_STATE } from './skuRules';
 
 export interface ConfigRow {
   codigo: string;
@@ -28,9 +28,20 @@ export interface TechRow {
 
 export interface SpecSheetData {
   productName: string;
-  /** Commercial name: productName + short SKU body (e.g. "Orion 65R GU10 WH"). */
+  /** Commercial name (kept for the per-product spec sheet preview). */
   name: string;
+  /** Brand display name (mirrors brandId for the preview / PDF). */
   brand: string;
+  /** Brand catalog id (FK to brands) selected in the Builder dropdown. */
+  brandId: string;
+  /** Manufacturer SKU typed directly (the code already exists — we don't generate it). */
+  manufacturerSku: string;
+  /** Commercial fields consumed by purchasing (kept as strings in the form). */
+  listPrice: string;
+  currency: string;
+  discountPct: string;
+  category: string;
+  subcategory: string;
   lastUpdate: string;
   code: string;
   codeDescription: string;
@@ -41,6 +52,11 @@ export interface SpecSheetData {
   alto: string;
   fondo: string;
   peso: string;
+  /** Shipping (box) dimensions + weight. */
+  shipAncho: string;
+  shipAlto: string;
+  shipFondo: string;
+  shipPeso: string;
   iconList: string;
   controlNotes: string;
   footerNote: string;
@@ -51,7 +67,7 @@ export interface SpecSheetData {
   configuraciones: ConfigRow[];
   colores: ColorRow[];
   datosTecnicos: TechRow[];
-  /** SKU generator state embedded so the sheet can be re-edited later. */
+  /** Attribute state that feeds specs + the auto-suggested description. */
   sku: SkuState;
 }
 
@@ -94,6 +110,13 @@ export function createDefaultSpecSheet(): SpecSheetData {
     productName: '',
     name: '',
     brand: '',
+    brandId: '',
+    manufacturerSku: '',
+    listPrice: '',
+    currency: 'USD',
+    discountPct: '',
+    category: '',
+    subcategory: '',
     lastUpdate: '',
     code: '',
     codeDescription: '',
@@ -104,6 +127,10 @@ export function createDefaultSpecSheet(): SpecSheetData {
     alto: '',
     fondo: '',
     peso: '',
+    shipAncho: '',
+    shipAlto: '',
+    shipFondo: '',
+    shipPeso: '',
     iconList: '',
     controlNotes: '',
     footerNote: '',
@@ -115,6 +142,19 @@ export function createDefaultSpecSheet(): SpecSheetData {
     datosTecnicos: DEFAULT_TECH_ROWS.map((row) => ({ ...row })),
     sku: { ...EMPTY_SKU_STATE },
   };
+}
+
+/**
+ * Build the "/"-separated attribute description used by the ERP catalog
+ * (e.g. "Recessed / LED / GU10 socket / Trimmed / White / 3000K soft white").
+ * Editable afterwards — this is only a suggestion helper.
+ */
+export function composeDescription(data: Pick<SpecSheetData, 'sku' | 'montaje'>): string {
+  const parts: string[] = [];
+  if (data.montaje.trim()) parts.push(data.montaje.trim());
+  const long = buildSku(data.sku).longDesc;
+  if (long) parts.push(long);
+  return parts.join(' / ');
 }
 
 /** Deep clone for duplicating a sheet without shared references. */

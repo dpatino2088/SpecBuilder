@@ -135,6 +135,46 @@ const PLACEHOLDER = 'Enter value';
 const fmt = (v: string) => (v && v.trim().length ? v : PLACEHOLDER);
 const opt = (v: string) => (v && v.trim().length ? v.trim() : '');
 
+interface PreviewTechRow {
+  campo: string;
+  valor: string;
+  unidad: string;
+}
+
+function TechTable({ rows, fullWidth }: { rows: PreviewTechRow[]; fullWidth?: boolean }) {
+  return (
+    <table className={'tech-table' + (fullWidth ? ' full-width' : '')}>
+      <colgroup>
+        <col className="col-field" />
+        <col className="col-value" />
+        <col className="col-unit" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Value</th>
+          <th>Unit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length ? (
+          rows.map((row, i) => (
+            <tr key={i}>
+              <td>{row.campo}</td>
+              <td>{row.valor}</td>
+              <td>{row.unidad}</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan={3} />
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+
 /**
  * Letter-proportioned preview that scales to fit the available column width.
  * The visual scale lives on a wrapper; `sheetRef` points to the natural-size
@@ -210,38 +250,6 @@ export const SpecSheetPreview = forwardRef<HTMLDivElement, { data: SpecSheetData
     const techMid = Math.ceil(techRows.length / 2);
     const leftTech = techRows.slice(0, techMid);
     const rightTech = techRows.slice(techMid);
-
-    const TechTable = ({ rows, fullWidth }: { rows: typeof techRows; fullWidth?: boolean }) => (
-      <table className={'tech-table' + (fullWidth ? ' full-width' : '')}>
-        <colgroup>
-          <col className="col-field" />
-          <col className="col-value" />
-          <col className="col-unit" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Field</th>
-            <th>Value</th>
-            <th>Unit</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length ? (
-            rows.map((row, i) => (
-              <tr key={i}>
-                <td>{row.campo}</td>
-                <td>{row.valor}</td>
-                <td>{row.unidad}</td>
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan={3} />
-            </tr>
-          )}
-        </tbody>
-      </table>
-    );
 
     return (
       <div className="specsheet-scope" ref={ref}>

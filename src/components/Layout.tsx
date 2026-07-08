@@ -18,9 +18,14 @@ export function Layout() {
           <div className="flex items-center gap-6">
             <span className="text-sm font-semibold tracking-tight">SpecBuilder</span>
             <nav className="flex items-center gap-1">
-              <NavLink to="/specs" className={navItemClass}>
-                Spec sheets
+              <NavLink to="/requests" className={navItemClass}>
+                Product requests
               </NavLink>
+              {isAdmin && (
+                <NavLink to="/brands" className={navItemClass}>
+                  Brands
+                </NavLink>
+              )}
               {isAdmin && (
                 <NavLink to="/users" className={navItemClass}>
                   Users

@@ -1,7 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Field, Select, TextField } from './ui';
 import {
-  buildSku,
   CCT_OPTIONS,
   COLOR_OPTIONS,
   CRI_OPTIONS,
@@ -22,8 +21,6 @@ import {
 interface Props {
   state: SkuState;
   onChange: (next: SkuState) => void;
-  /** Commercial name shown at the top of the result block (e.g. "Orion 65R GU10 WH"). */
-  name?: string;
 }
 
 export type ScopeTone = 'both' | 'short-end' | 'long' | 'sheet';
@@ -43,7 +40,7 @@ function ScopeBadge({ tone, children }: { tone: ScopeTone; children: ReactNode }
   );
 }
 
-/** Numbered card used by the SKU generator (and reused for Mounting = section 7). */
+/** Numbered card used by the attribute editor (and reused for Mounting). */
 export function Section({
   n,
   title,
@@ -73,48 +70,21 @@ export function Section({
   );
 }
 
-const req = { text: 'required', tone: 'req' as const };
 const opt = { text: 'if applicable', tone: 'opt' as const };
 
-/** Embeddable SKU generator fields + live result. Reused inside the spec sheet editor. */
-export function SkuFields({ state, onChange, name }: Props) {
+/**
+ * Product attribute fields. These no longer generate a SKU (the manufacturer
+ * SKU is entered directly); they capture specs and feed the auto-suggested
+ * description. Same visual design as the original Builder.
+ */
+export function SkuFields({ state, onChange }: Props) {
   const set = <K extends keyof SkuState>(key: K, value: SkuState[K]) =>
     onChange({ ...state, [key]: value });
 
-  const result = useMemo(() => buildSku(state), [state]);
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-2xl bg-neutral-900 p-4 text-white">
-        <div className="border-b border-white/10 pb-3">
-          <div className="text-[10px] font-semibold tracking-wide text-amber-300">NAME</div>
-          <div className="text-sm font-semibold break-words">{name?.trim() || '—'}</div>
-        </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div>
-            <div className="text-[10px] font-semibold tracking-wide text-blue-300">SHORT SKU</div>
-            <div className="font-mono text-sm font-bold break-all">{result.shortCode || '—'}</div>
-            {result.shortDesc && <div className="mt-1 text-[11px] text-neutral-400">{result.shortDesc}</div>}
-          </div>
-          <div>
-            <div className="text-[10px] font-semibold tracking-wide text-green-300">LONG SKU</div>
-            <div className="font-mono text-sm font-bold break-all">{result.longCode || '—'}</div>
-            {result.longDesc && <div className="mt-1 text-[11px] text-neutral-400">{result.longDesc}</div>}
-          </div>
-        </div>
-      </div>
-
-      <Section n={1} title="Product identity" scope="both" scopeLabel="Short & Long">
-        <Field label="Series code" badge={req}>
-          <TextField
-            value={state.series}
-            onChange={(v) => set('series', v)}
-            maxLength={5}
-            placeholder="ORI, DRC…"
-            transform={(raw) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '')}
-          />
-        </Field>
-        <Field label="Fixture size / type" badge={req}>
+      <Section n={1} title="Product identity">
+        <Field label="Fixture size / type" badge={opt}>
           <Select value={state.dim} onChange={(v) => set('dim', v)} options={DIM_OPTIONS} placeholder="— choose —" />
         </Field>
         {state.dim === 'CUSTOM' && (
@@ -142,8 +112,8 @@ export function SkuFields({ state, onChange, name }: Props) {
         )}
       </Section>
 
-      <Section n={2} title="Light source" scope="both" scopeLabel="Short & Long">
-        <Field label="Source type" badge={req}>
+      <Section n={2} title="Light source">
+        <Field label="Source type" badge={opt}>
           <Select value={state.source} onChange={(v) => set('source', v)} options={SOURCE_OPTIONS} placeholder="— choose —" />
         </Field>
         <Field label="Socket" badge={opt}>
@@ -151,7 +121,7 @@ export function SkuFields({ state, onChange, name }: Props) {
         </Field>
       </Section>
 
-      <Section n={3} title="Trim & finish" scope="short-end" scopeLabel="Short SKU ends here">
+      <Section n={3} title="Trim & finish">
         <Field label="Trim type" badge={opt}>
           <Select value={state.trim} onChange={(v) => set('trim', v)} options={TRIM_OPTIONS} />
         </Field>
@@ -160,7 +130,7 @@ export function SkuFields({ state, onChange, name }: Props) {
         </Field>
       </Section>
 
-      <Section n={4} title="Light quality" scope="long" scopeLabel="Long SKU only">
+      <Section n={4} title="Light quality">
         <Field label="CRI" badge={opt}>
           <Select value={state.cri} onChange={(v) => set('cri', v)} options={CRI_OPTIONS} />
         </Field>
@@ -175,7 +145,7 @@ export function SkuFields({ state, onChange, name }: Props) {
         </Field>
       </Section>
 
-      <Section n={5} title="Driver & control" scope="long" scopeLabel="Long SKU only">
+      <Section n={5} title="Driver & control">
         <Field label="Driver type" badge={opt}>
           <Select value={state.driver} onChange={(v) => set('driver', v)} options={DRIVER_OPTIONS} />
         </Field>
@@ -187,7 +157,7 @@ export function SkuFields({ state, onChange, name }: Props) {
         </Field>
       </Section>
 
-      <Section n={6} title="Version" scope="long" scopeLabel="Long SKU only">
+      <Section n={6} title="Version">
         <Field label="Version" badge={{ text: 'only if V2 or later', tone: 'opt' }}>
           <Select
             value={state.version}

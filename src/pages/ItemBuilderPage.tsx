@@ -10,15 +10,17 @@ import {
   LabeledTextarea,
   SectionCard,
 } from '../components/formControls';
-import { buildSku, type SkuState } from '../lib/skuRules';
+import type { SkuState } from '../lib/skuRules';
 import {
+  composeDescription,
   createDefaultSpecSheet,
   MONTAJE_OPTIONS,
   type ConfigRow,
   type SpecSheetData,
   type TechRow,
 } from '../lib/specSheet';
-import { useSaveSpecSheet, useSpecSheet } from '../lib/specSheetsApi';
+import { useBrands } from '../lib/brandsApi';
+import { useRequestItem, useSaveRequestItem } from '../lib/itemsApi';
 
 type TabId =
   | 'preview'
@@ -43,29 +45,12 @@ const tabBtn = (active: boolean) =>
   'rounded-lg px-3 py-1.5 text-xs font-medium transition ' +
   (active ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200');
 
-interface LinkFlags {
-  name: boolean;
-  code: boolean;
-  codeDescription: boolean;
-  description: boolean;
-}
-
-/** "Orion" → "ORI": first 3 alphanumerics, uppercased. */
-const derive3 = (name: string) =>
-  name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
-
 const MOUNTING_SELECT_OPTIONS = MONTAJE_OPTIONS.map((o) => ({ value: o, label: o }));
+const CURRENCY_OPTIONS = ['USD', 'EUR', 'COP', 'MXN'].map((c) => ({ value: c, label: c }));
 
 // Native browser print: the sheet is rendered by the real browser engine, so
-// Grid / aspect-ratio / gap match the on-screen Viewer exactly. @page margin is
-// 0 because the .sheet already carries its own 1.5cm padding (Letter geometry).
+// Grid / aspect-ratio / gap match the on-screen Viewer exactly.
 const PRINT_PAGE_STYLE = `
-  /* @page margin is 0 so the browser draws NO header/footer (URL, date, page #).
-     The 1.5cm margins are recreated by code instead:
-       - left/right: horizontal padding on .sheet (constant on every page)
-       - top/bottom: the .print-frame table's thead/tfoot spacers, which the
-         browser repeats at the top & bottom of every printed page.
-     Content area = 21.59 - 2*1.5 = 18.59cm — identical to the Viewer. */
   @page { size: letter; margin: 0; }
   @media print {
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
@@ -79,9 +64,6 @@ const PRINT_PAGE_STYLE = `
       box-shadow: none !important;
       border-radius: 0 !important;
     }
-
-    /* Activate the page-frame: its thead/tfoot repeat on every page as the
-       top & bottom margins, replacing the (removed) browser header/footer. */
     .specsheet-scope .print-frame { display: table !important; width: 100% !important; border-collapse: collapse !important; }
     .specsheet-scope .print-frame > thead { display: table-header-group !important; }
     .specsheet-scope .print-frame > tbody { display: table-row-group !important; }
@@ -94,8 +76,6 @@ const PRINT_PAGE_STYLE = `
     .specsheet-scope .print-frame > tfoot > tr > td { display: table-cell !important; }
     .specsheet-scope .print-vspace { height: 1.5cm !important; }
 
-    /* Clean pagination: never cut a row, heading, or small block across pages.
-       Exclude the frame's own row/cell (it holds ALL content and must split). */
     .specsheet-scope .sheet-header { break-inside: avoid; }
     .specsheet-scope h2 { break-after: avoid; break-inside: avoid; }
     .specsheet-scope .sheet table:not(.print-frame) thead { display: table-header-group; }
@@ -112,106 +92,47 @@ const PRINT_PAGE_STYLE = `
   }
 `;
 
-export function SpecSheetPage() {
-  const { id } = useParams<{ id: string }>();
+export function ItemBuilderPage() {
+  const { requestId, itemId } = useParams<{ requestId: string; itemId: string }>();
   const navigate = useNavigate();
-  const isNew = !id;
+  const isNew = !itemId;
 
-  const detailQuery = useSpecSheet(id ?? null);
-  const save = useSaveSpecSheet();
+  const detailQuery = useRequestItem(itemId ?? null);
+  const brandsQuery = useBrands();
+  const save = useSaveRequestItem();
 
   const [data, setData] = useState<SpecSheetData>(() => createDefaultSpecSheet());
   const [tab, setTab] = useState<TabId>('general');
-  const [link, setLink] = useState<LinkFlags>({
-    name: true,
-    code: true,
-    codeDescription: true,
-    description: true,
-  });
-  const [seriesLinked, setSeriesLinked] = useState(true);
   const [exporting, setExporting] = useState(false);
   const loadedRef = useRef<string | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
-  // Load an existing sheet once when its row arrives.
+  // Load an existing item once when its row arrives.
   useEffect(() => {
-    if (id && detailQuery.data && loadedRef.current !== id) {
-      loadedRef.current = id;
-      const loaded = detailQuery.data.data;
-      setData(loaded);
-
-      // Re-link any field whose saved value still matches what the SKU would
-      // generate; fields edited by hand (diverged) stay "manual" so we never
-      // clobber curated values, but in-sync fields keep following the SKU.
-      const r = buildSku(loaded.sku);
-      const derivedName = [loaded.productName.trim(), r.shortBody].filter(Boolean).join(' ');
-      setLink({
-        name: loaded.name === derivedName,
-        code: loaded.code === r.shortCode,
-        codeDescription: loaded.codeDescription === r.shortDesc,
-        description: loaded.description === r.longDesc,
-      });
-      setSeriesLinked(loaded.sku.series === derive3(loaded.productName));
+    if (itemId && detailQuery.data && loadedRef.current !== itemId) {
+      loadedRef.current = itemId;
+      setData(detailQuery.data.data);
     }
-  }, [id, detailQuery.data]);
-
-  // Auto-derive the 3-letter SKU series from the product name (while linked).
-  useEffect(() => {
-    if (!seriesLinked) return;
-    const derived = derive3(data.productName);
-    setData((prev) =>
-      prev.sku.series === derived ? prev : { ...prev, sku: { ...prev.sku, series: derived } },
-    );
-  }, [data.productName, seriesLinked]);
-
-  // Auto-fill the derived fields (Name, code, descriptions) from the SKU +
-  // product name while they stay "linked".
-  useEffect(() => {
-    const r = buildSku(data.sku);
-    setData((prev) => {
-      const next = { ...prev };
-      if (link.name) next.name = [prev.productName.trim(), r.shortBody].filter(Boolean).join(' ');
-      if (link.code) next.code = r.shortCode;
-      if (link.codeDescription) next.codeDescription = r.shortDesc;
-      if (link.description) next.description = r.longDesc;
-      return next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.sku, data.productName, link]);
+  }, [itemId, detailQuery.data]);
 
   const set = <K extends keyof SpecSheetData>(key: K, value: SpecSheetData[K]) =>
     setData((prev) => ({ ...prev, [key]: value }));
 
-  const setLinkedField = (key: keyof LinkFlags, value: string) => {
-    setLink((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
-    set(key, value);
+  const setSku = (sku: SkuState) => set('sku', sku);
+
+  const setBrand = (brandId: string) => {
+    const name = brandsQuery.data?.find((b) => b.id === brandId)?.name ?? '';
+    setData((prev) => ({ ...prev, brandId, brand: name }));
   };
 
-  // Editing the Series by hand (to something other than the name-derived value) unlinks it.
-  const setSku = (sku: SkuState) => {
-    if (sku.series !== data.sku.series && sku.series !== derive3(data.productName)) {
-      setSeriesLinked(false);
-    }
-    set('sku', sku);
-  };
+  const suggestDescription = () => set('description', composeDescription(data));
 
-  const relinkAll = () => {
-    const derived = derive3(data.productName);
-    const nextSku = { ...data.sku, series: derived };
-    const r = buildSku(nextSku);
-    setSeriesLinked(true);
-    setLink({ name: true, code: true, codeDescription: true, description: true });
-    setData((prev) => ({
-      ...prev,
-      sku: nextSku,
-      name: [prev.productName.trim(), r.shortBody].filter(Boolean).join(' '),
-      code: r.shortCode,
-      codeDescription: r.shortDesc,
-      description: r.longDesc,
-    }));
-  };
+  const brandOptions = useMemo(
+    () => (brandsQuery.data ?? []).map((b) => ({ value: b.id, label: b.name })),
+    [brandsQuery.data],
+  );
 
-  // ── repeaters ──
+  // repeaters
   const updateConfig = (i: number, patch: Partial<ConfigRow>) =>
     setData((p) => ({
       ...p,
@@ -230,13 +151,14 @@ export function SpecSheetPage() {
     setData((p) => ({ ...p, datosTecnicos: p.datosTecnicos.filter((_, idx) => idx !== i) }));
 
   async function handleSave() {
-    const row = await save.mutateAsync({ id: id ?? null, data });
-    if (isNew) navigate(`/specs/${row.id}`, { replace: true });
+    if (!requestId) return;
+    const row = await save.mutateAsync({ id: itemId ?? null, requestId, data });
+    if (isNew) navigate(`/requests/${requestId}/items/${row.id}`, { replace: true });
   }
 
   const handlePrint = useReactToPrint({
     contentRef: sheetRef as unknown as RefObject<Element | Text | null | undefined>,
-    documentTitle: (data.productName || data.name || 'spec-sheet').trim() || 'spec-sheet',
+    documentTitle: (data.productName || data.name || 'product').trim() || 'product',
     pageStyle: PRINT_PAGE_STYLE,
     onBeforePrint: async () => {
       setExporting(true);
@@ -245,32 +167,31 @@ export function SpecSheetPage() {
     onPrintError: () => setExporting(false),
   });
 
-  const skuPreview = useMemo(() => buildSku(data.sku), [data.sku]);
-  const loading = Boolean(id) && detailQuery.isLoading && loadedRef.current !== id;
+  const loading = Boolean(itemId) && detailQuery.isLoading && !detailQuery.data;
 
   if (loading) {
-    return <div className="py-20 text-center text-sm text-neutral-500">Loading sheet…</div>;
+    return <div className="py-20 text-center text-sm text-neutral-500">Loading product…</div>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       {/* Sticky header: actions + tabs */}
-      <div className="sticky top-16 z-10 -mx-6 border-b border-[var(--color-line)] bg-[var(--color-paper)]/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-16 z-10 -mx-6 border-b border-[var(--color-line)] bg-white/95 px-6 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-base font-semibold tracking-tight">
-              {isNew ? 'New spec sheet' : data.productName || 'Spec sheet'}
+              {isNew ? 'New product' : data.productName || 'Product'}
             </h1>
             <p className="text-xs text-neutral-500">
-              {skuPreview.shortCode ? `SKU: ${skuPreview.shortCode}` : 'Complete the SKU generator and the data'}
+              {data.manufacturerSku ? `SKU: ${data.manufacturerSku}` : 'Enter the product details'}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => navigate('/specs')}
+              onClick={() => navigate(`/requests/${requestId}`)}
               className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:border-neutral-400"
             >
-              ← List
+              ← Back to request
             </button>
             <button
               onClick={() => handlePrint()}
@@ -304,43 +225,55 @@ export function SpecSheetPage() {
       )}
 
       <div className="mx-auto w-full max-w-4xl">
-        {/* Vista previa */}
+        {/* Preview */}
         <div hidden={tab !== 'preview'}>
           <div className="rounded-2xl border border-[var(--color-line)] bg-neutral-100 p-4">
             <FittedSheetPreview data={data} />
           </div>
         </div>
 
-        {/* General data — single source: drives the SKU and the sheet */}
+        {/* General data */}
         <div hidden={tab !== 'general'} className="flex flex-col gap-4">
           <SectionCard title="Product">
             <LabeledText label="Product name" value={data.productName} onChange={(v) => set('productName', v)} />
-            <p className="-mt-2 text-[11px] text-neutral-500">
-              The SKU <strong>Series code</strong> is generated from the first 3 letters of the name (Orion → ORI).
-            </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <LabeledText label="Brand / Line" value={data.brand} onChange={(v) => set('brand', v)} />
-              <LabeledText label="Last updated" value={data.lastUpdate} onChange={(v) => set('lastUpdate', v)} />
+              <Field label="Brand">
+                <Select
+                  value={data.brandId}
+                  onChange={setBrand}
+                  options={brandOptions}
+                  placeholder={brandsQuery.isLoading ? 'Loading…' : '— choose brand —'}
+                />
+              </Field>
+              <LabeledText
+                label="Manufacturer SKU"
+                value={data.manufacturerSku}
+                onChange={(v) => set('manufacturerSku', v)}
+                placeholder="e.g. 04.6002.20"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <LabeledText label="List price" type="number" value={data.listPrice} onChange={(v) => set('listPrice', v)} placeholder="0.00" />
+              <Field label="Currency">
+                <Select value={data.currency} onChange={(v) => set('currency', v)} options={CURRENCY_OPTIONS} placeholder="USD" />
+              </Field>
+              <LabeledText label="Discount %" type="number" value={data.discountPct} onChange={(v) => set('discountPct', v)} placeholder="optional" />
+              <div />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <LabeledText label="Category" value={data.category} onChange={(v) => set('category', v)} placeholder="Lighting" />
+              <LabeledText label="Subcategory" value={data.subcategory} onChange={(v) => set('subcategory', v)} placeholder="Power & Control" />
             </div>
           </SectionCard>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight">SKU generator</h2>
-              <p className="mt-0.5 text-[11px] text-neutral-500">
-                Code, short description and description are filled from the SKU. Editing those fields by hand
-                stops the sync (use “Re-apply” to link them again).
-              </p>
-            </div>
-            <button
-              onClick={relinkAll}
-              className="shrink-0 rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-400"
-            >
-              Re-apply to sheet
-            </button>
+          <div className="px-1">
+            <h2 className="text-sm font-semibold tracking-tight">Attributes</h2>
+            <p className="mt-0.5 text-[11px] text-neutral-500">
+              Capture the product attributes; they feed the technical sheet and the auto-suggested description.
+            </p>
           </div>
 
-          <SkuFields state={data.sku} onChange={setSku} name={data.name} />
+          <SkuFields state={data.sku} onChange={setSku} />
 
           <Section n={7} title="Mounting" scope="sheet" scopeLabel="Sheet only">
             <Field label="Mounting type" badge={{ text: 'if applicable', tone: 'opt' }}>
@@ -353,40 +286,45 @@ export function SpecSheetPage() {
             </Field>
           </Section>
 
-          <SectionCard title="Code & descriptions (auto, editable)">
-            <LabeledText
-              label={'Name' + (link.name ? ' (auto)' : ' (manual)')}
-              value={data.name}
-              onChange={(v) => setLinkedField('name', v)}
-            />
-            <LabeledText
-              label={'Code / Reference' + (link.code ? ' (auto)' : ' (manual)')}
-              value={data.code}
-              onChange={(v) => setLinkedField('code', v)}
-            />
-            <LabeledText
-              label={'Short description' + (link.codeDescription ? ' (auto)' : ' (manual)')}
-              value={data.codeDescription}
-              onChange={(v) => setLinkedField('codeDescription', v)}
-            />
+          <SectionCard
+            title="Description"
+            action={
+              <button
+                onClick={suggestDescription}
+                className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-400"
+              >
+                Suggest description
+              </button>
+            }
+          >
             <LabeledTextarea
-              label={'Commercial / technical description' + (link.description ? ' (auto)' : ' (manual)')}
+              label="Commercial / technical description"
               value={data.description}
-              onChange={(v) => setLinkedField('description', v)}
+              onChange={(v) => set('description', v)}
               rows={4}
+              placeholder="Recessed / LED / GU10 socket / Trimmed / White / 3000K…"
             />
           </SectionCard>
 
-          <SectionCard title="Physical specs">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <LabeledText label="Width (mm)" type="number" value={data.ancho} onChange={(v) => set('ancho', v)} placeholder="-" />
-              <LabeledText label="Height (mm)" type="number" value={data.alto} onChange={(v) => set('alto', v)} placeholder="-" />
-              <LabeledText label="Depth (mm)" type="number" value={data.fondo} onChange={(v) => set('fondo', v)} placeholder="-" />
-              <LabeledText label="Weight (kg)" type="number" value={data.peso} onChange={(v) => set('peso', v)} placeholder="-" />
+          <SectionCard title="Dimensions">
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Product</p>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <LabeledText label="Width (mm)" type="number" value={data.ancho} onChange={(v) => set('ancho', v)} placeholder="-" />
+                <LabeledText label="Height (mm)" type="number" value={data.alto} onChange={(v) => set('alto', v)} placeholder="-" />
+                <LabeledText label="Depth (mm)" type="number" value={data.fondo} onChange={(v) => set('fondo', v)} placeholder="-" />
+                <LabeledText label="Weight (kg)" type="number" value={data.peso} onChange={(v) => set('peso', v)} placeholder="-" />
+              </div>
             </div>
-            <p className="-mt-1 text-[11px] text-neutral-500">
-              Colors and Driver / control are taken from the SKU above and shown in the sheet automatically.
-            </p>
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Shipping (box)</p>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <LabeledText label="Width (mm)" type="number" value={data.shipAncho} onChange={(v) => set('shipAncho', v)} placeholder="-" />
+                <LabeledText label="Height (mm)" type="number" value={data.shipAlto} onChange={(v) => set('shipAlto', v)} placeholder="-" />
+                <LabeledText label="Depth (mm)" type="number" value={data.shipFondo} onChange={(v) => set('shipFondo', v)} placeholder="-" />
+                <LabeledText label="Weight (kg)" type="number" value={data.shipPeso} onChange={(v) => set('shipPeso', v)} placeholder="-" />
+              </div>
+            </div>
           </SectionCard>
         </div>
 
@@ -468,8 +406,7 @@ export function SpecSheetPage() {
         </div>
       </div>
 
-      {/* Always-mounted natural-size sheet used as the PDF source, so Download
-          PDF works from any tab (kept off-screen). */}
+      {/* Off-screen natural-size sheet used as the PDF source. */}
       <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
         <SpecSheetPreview ref={sheetRef} data={data} />
       </div>
