@@ -29,40 +29,34 @@ const SCOPE_STYLES: Record<ScopeTone, string> = {
   both: 'bg-purple-100 text-purple-700',
   'short-end': 'bg-blue-100 text-blue-700',
   long: 'bg-green-100 text-green-700',
-  sheet: 'bg-neutral-200 text-neutral-600',
+  sheet: 'bg-gray-100 text-gray-500',
 };
 
 function ScopeBadge({ tone, children }: { tone: ScopeTone; children: ReactNode }) {
   return (
-    <span className={'rounded-full px-2.5 py-1 text-[11px] font-semibold ' + SCOPE_STYLES[tone]}>
+    <span className={'px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ' + SCOPE_STYLES[tone]}>
       {children}
     </span>
   );
 }
 
-/** Numbered card used by the attribute editor (and reused for Mounting). */
+/** Section card used by the attribute editor (and reused for Mounting). */
 export function Section({
-  n,
   title,
   scope = 'sheet',
   scopeLabel,
   children,
 }: {
-  n: number;
+  n?: number;
   title: string;
   scope?: ScopeTone;
   scopeLabel?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-[var(--color-line)] bg-white p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-[11px] font-bold text-white">
-            {n}
-          </span>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-800">{title}</h3>
-        </div>
+    <section className="border border-gray-200 bg-white p-5">
+      <div className="mb-4 flex items-center justify-between gap-3 border-b border-gray-100 pb-3">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-900">{title}</h3>
         {scopeLabel && <ScopeBadge tone={scope}>{scopeLabel}</ScopeBadge>}
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>

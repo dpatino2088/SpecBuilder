@@ -96,6 +96,8 @@ function toColumns(requestId: string, data: SpecSheetData) {
     discount_pct: num(data.discountPct),
     category: data.category ?? '',
     subcategory: data.subcategory ?? '',
+    category_id: data.categoryId || null,
+    subcategory_id: data.subcategoryId || null,
     data,
   };
 }

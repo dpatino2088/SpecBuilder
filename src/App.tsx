@@ -9,6 +9,7 @@ import { RequestDetailPage } from './pages/RequestDetailPage';
 import { ItemBuilderPage } from './pages/ItemBuilderPage';
 import { BrandsPage } from './pages/BrandsPage';
 import { UsersPage } from './pages/UsersPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="/requests/:requestId/items/:itemId" element={<ItemBuilderPage />} />
         <Route path="/brands" element={<BrandsPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
       </Route>
       <Route path="/" element={<Navigate to="/requests" replace />} />
       <Route path="/specs" element={<Navigate to="/requests" replace />} />

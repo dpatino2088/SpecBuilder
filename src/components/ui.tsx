@@ -9,16 +9,14 @@ interface FieldProps {
 
 export function Field({ label, badge, children }: FieldProps) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="flex items-center gap-2 text-xs font-medium text-neutral-600">
+    <label className="flex flex-col gap-1">
+      <span className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         {label}
         {badge && (
           <span
             className={
-              'rounded-full px-1.5 py-0.5 text-[10px] font-semibold ' +
-              (badge.tone === 'req'
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-neutral-100 text-neutral-500')
+              'rounded-none px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal ' +
+              (badge.tone === 'req' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500')
             }
           >
             {badge.text}
@@ -31,9 +29,9 @@ export function Field({ label, badge, children }: FieldProps) {
 }
 
 const controlClass =
-  'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 ' +
-  'transition outline-none hover:border-neutral-400 focus:border-neutral-900 ' +
-  'focus:ring-2 focus:ring-neutral-900/10';
+  'w-full px-3 py-2 border border-gray-300 rounded-none bg-white text-sm text-gray-900 ' +
+  'focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent ' +
+  'placeholder:text-gray-400 transition-colors';
 
 interface SelectProps {
   value: string;

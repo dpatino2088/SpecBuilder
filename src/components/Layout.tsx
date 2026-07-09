@@ -1,65 +1,74 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { ClipboardList, LogOut, Settings, Tags, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useProfile } from '../lib/profileApi';
-import { Icon } from './icons';
+
+type NavItem = { name: string; to: string; icon: typeof ClipboardList; adminOnly?: boolean };
+
+const navigation: NavItem[] = [
+  { name: 'Product requests', to: '/requests', icon: ClipboardList },
+  { name: 'Brands', to: '/brands', icon: Tags, adminOnly: true },
+  { name: 'Users', to: '/users', icon: Users, adminOnly: true },
+  { name: 'Settings', to: '/settings', icon: Settings, adminOnly: true },
+];
 
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
-  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ' +
-  (isActive ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-100');
+  'flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-none transition-colors ' +
+  (isActive ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-200');
 
 export function Layout() {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
   const isAdmin = profile?.role === 'admin';
+  const items = navigation.filter((i) => !i.adminOnly || isAdmin);
 
   return (
-    <div className="flex min-h-screen">
-      {/* Sidebar */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-[var(--color-line)] bg-white">
-        <div className="border-b border-[var(--color-line)] px-5 py-4">
-          <div className="text-lg font-semibold tracking-tight">SpecBuilder</div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-400">
-            Product Portal
+    <div className="flex h-screen flex-col overflow-hidden bg-white">
+      {/* Header */}
+      <header className="border-b border-gray-200 bg-white">
+        <div className="flex items-center py-4">
+          <div className="flex w-64 shrink-0 items-center px-8">
+            <span className="text-lg font-semibold tracking-tight text-gray-900">SpecBuilder</span>
+          </div>
+          <div className="flex items-center -ml-[2px]">
+            <span className="shrink-0 text-gray-300" aria-hidden>
+              |
+            </span>
+            <span className="shrink-0 pl-8 text-sm font-medium uppercase tracking-widest text-gray-600">
+              Product Portal
+            </span>
+          </div>
+          <div className="flex flex-1 items-center justify-end gap-4 px-4 sm:px-6 lg:px-8">
+            {user?.email && <span className="hidden text-sm text-gray-500 sm:inline">{user.email}</span>}
+            <button
+              onClick={() => signOut()}
+              className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign Out
+            </button>
           </div>
         </div>
+      </header>
 
-        <nav className="flex-1 space-y-1 p-3">
-          <NavLink to="/requests" className={navItemClass}>
-            <Icon name="list" />
-            Product requests
-          </NavLink>
-          {isAdmin && (
-            <NavLink to="/brands" className={navItemClass}>
-              <Icon name="tag" />
-              Brands
-            </NavLink>
-          )}
-          {isAdmin && (
-            <NavLink to="/users" className={navItemClass}>
-              <Icon name="users" />
-              Users
-            </NavLink>
-          )}
-        </nav>
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-64 shrink-0 overflow-y-auto border-r border-gray-200 bg-gray-50">
+          <nav className="space-y-1 px-4 pb-4 pt-8">
+            {items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink key={item.name} to={item.to} className={navItemClass}>
+                  <Icon className="h-5 w-5" />
+                  {item.name}
+                </NavLink>
+              );
+            })}
+          </nav>
+        </aside>
 
-        <div className="border-t border-[var(--color-line)] p-3">
-          {user?.email && (
-            <p className="truncate px-2 pb-2 text-xs text-neutral-500" title={user.email}>
-              {user.email}
-            </p>
-          )}
-          <button
-            onClick={() => signOut()}
-            className="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 transition hover:border-neutral-400 hover:text-neutral-900"
-          >
-            Sign out
-          </button>
-        </div>
-      </aside>
-
-      {/* Content */}
-      <div className="min-w-0 flex-1">
-        <main className="mx-auto max-w-6xl px-8 py-8">
+        {/* Content */}
+        <main className="flex-1 overflow-y-auto p-8">
           <Outlet />
         </main>
       </div>

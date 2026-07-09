@@ -19,24 +19,24 @@ export function BrandsPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Brands</h1>
-        <p className="text-xs text-neutral-500">Catalog used by the Brand dropdown in the product builder.</p>
+        <h1 className="mb-2 text-3xl font-light uppercase tracking-widest text-gray-900">Brands</h1>
+        <p className="text-gray-600">Catalog used by the Brand dropdown in the product builder.</p>
       </div>
 
-      <div className="rounded-2xl border border-[var(--color-line)] bg-white p-5">
-        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Add brand</label>
+      <div className="border border-gray-200 bg-white p-5">
+        <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500">Add brand</label>
         <div className="flex items-center gap-2">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
             placeholder="e.g. Delta Light"
-            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none hover:border-neutral-400 focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10"
+            className="w-full border border-gray-300 bg-white px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900"
           />
           <button
             onClick={handleCreate}
             disabled={create.isPending || !name.trim()}
-            className="shrink-0 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
+            className="shrink-0 bg-gray-900 px-4 py-2 text-xs font-medium uppercase tracking-wide text-white hover:bg-gray-800 disabled:opacity-50"
           >
             Add
           </button>
@@ -46,29 +46,29 @@ export function BrandsPage() {
         )}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[var(--color-line)] bg-white">
+      <div className="border border-gray-200 bg-white">
         {list.isLoading ? (
-          <div className="p-10 text-center text-sm text-neutral-500">Loading…</div>
+          <div className="p-10 text-center text-sm text-gray-500">Loading…</div>
         ) : brands.length === 0 ? (
-          <div className="p-10 text-center text-sm text-neutral-500">No brands yet.</div>
+          <div className="p-10 text-center text-sm text-gray-500">No brands yet.</div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-[var(--color-line)] bg-neutral-50 text-left text-[11px] uppercase tracking-wide text-neutral-500">
+          <table className="w-full">
+            <thead className="border-b border-gray-200 bg-gray-50">
               <tr>
-                <th className="px-4 py-2.5 font-semibold">Brand</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                <th className="px-4 py-2.5 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Brand</th>
+                <th className="px-4 py-2.5 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Status</th>
+                <th className="px-4 py-2.5 text-right text-[10px] font-medium uppercase tracking-wider text-gray-500">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-gray-100">
               {brands.map((b) => (
-                <tr key={b.id} className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50">
-                  <td className="px-4 py-3 font-medium text-neutral-900">{b.name}</td>
+                <tr key={b.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3 text-sm font-medium text-gray-900">{b.name}</td>
                   <td className="px-4 py-3">
                     <span
                       className={
-                        'rounded-full px-2.5 py-1 text-[11px] font-semibold ' +
-                        (b.active ? 'bg-green-100 text-green-700' : 'bg-neutral-200 text-neutral-500')
+                        'inline-flex px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide leading-tight ' +
+                        (b.active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500')
                       }
                     >
                       {b.active ? 'Active' : 'Inactive'}
@@ -78,7 +78,7 @@ export function BrandsPage() {
                     <div className="flex justify-end">
                       <button
                         onClick={() => toggle.mutate({ id: b.id, active: !b.active })}
-                        className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-400 hover:text-neutral-900"
+                        className="border border-gray-300 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-gray-600 hover:border-gray-400 hover:text-gray-900"
                       >
                         {b.active ? 'Deactivate' : 'Activate'}
                       </button>

@@ -125,10 +125,8 @@ export function IconButton({
       onClick={onClick}
       disabled={disabled}
       className={
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border transition disabled:opacity-40 ' +
-        (danger
-          ? 'border-neutral-200 text-neutral-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600'
-          : 'border-neutral-200 text-neutral-500 hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-900')
+        'inline-flex items-center justify-center p-1.5 text-gray-400 transition-colors disabled:opacity-40 ' +
+        (danger ? 'hover:text-red-600' : 'hover:text-gray-700')
       }
     >
       <Icon name={icon} />

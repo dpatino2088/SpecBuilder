@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast, useConfirm } from '../components/feedback';
 import { LabeledSelect, LabeledText, SectionCard } from '../components/formControls';
 import {
   useCreateUser,
@@ -10,6 +11,7 @@ import {
 } from '../lib/profileApi';
 
 export function UsersPage() {
+  const confirm = useConfirm();
   const profileQuery = useProfile();
   const isAdmin = profileQuery.data?.role === 'admin';
 
@@ -23,12 +25,12 @@ export function UsersPage() {
   const [created, setCreated] = useState<CreateUserResult | null>(null);
 
   if (profileQuery.isLoading) {
-    return <div className="py-20 text-center text-sm text-neutral-500">Loading…</div>;
+    return <div className="py-20 text-center text-sm text-gray-500">Loading…</div>;
   }
 
   if (!isAdmin) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
+      <div className="border border-amber-200 bg-amber-50 p-8 text-center">
         <h1 className="text-base font-semibold text-amber-900">Access restricted</h1>
         <p className="mt-1 text-sm text-amber-700">
           Only administrators can manage users.
@@ -51,15 +53,22 @@ export function UsersPage() {
   }
 
   async function handleDelete(targetEmail: string) {
-    if (!window.confirm(`Delete user ${targetEmail}? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: 'Delete user',
+      message: `Delete user ${targetEmail}? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     await deleteUser.mutateAsync(targetEmail);
+    toast.success('User deleted');
   }
 
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Users</h1>
-        <p className="text-xs text-neutral-500">Create and manage portal access (admin only).</p>
+        <h1 className="mb-2 text-3xl font-light uppercase tracking-widest text-gray-900">Users</h1>
+        <p className="text-gray-600">Create and manage portal access (admin only).</p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
@@ -76,23 +85,23 @@ export function UsersPage() {
           <button
             onClick={handleCreate}
             disabled={createUser.isPending || !email.trim()}
-            className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
+            className="bg-gray-900 px-4 py-2 text-xs font-medium uppercase tracking-wide text-white hover:bg-gray-800 disabled:opacity-50"
           >
             {createUser.isPending ? 'Creating…' : 'Create user'}
           </button>
 
           {createUser.isError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {(createUser.error as Error).message}
             </div>
           )}
 
           {created && (
-            <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-3 text-xs text-green-800">
+            <div className="border border-green-200 bg-green-50 px-3 py-3 text-xs text-green-800">
               <p className="font-semibold">User created: {created.email}</p>
               <p className="mt-1">
                 Temporary password:{' '}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[13px] text-neutral-900">
+                <code className="bg-white px-1.5 py-0.5 font-mono text-[13px] text-gray-900">
                   {created.tempPassword}
                 </code>
               </p>
@@ -107,29 +116,27 @@ export function UsersPage() {
 
         <SectionCard title="Portal users">
           {users.isLoading ? (
-            <div className="py-6 text-center text-sm text-neutral-500">Loading…</div>
+            <div className="py-6 text-center text-sm text-gray-500">Loading…</div>
           ) : (
             <table className="w-full text-sm">
-              <thead className="border-b border-[var(--color-line)] text-left text-[11px] uppercase tracking-wide text-neutral-500">
+              <thead className="border-b border-gray-200 text-left text-[10px] uppercase tracking-wider text-gray-500">
                 <tr>
-                  <th className="py-2 font-semibold">Email</th>
-                  <th className="py-2 font-semibold">Name</th>
-                  <th className="py-2 font-semibold">Role</th>
-                  <th className="py-2 text-right font-semibold">Action</th>
+                  <th className="py-2 font-medium">Email</th>
+                  <th className="py-2 font-medium">Name</th>
+                  <th className="py-2 font-medium">Role</th>
+                  <th className="py-2 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-gray-100">
                 {(users.data ?? []).map((u) => (
-                  <tr key={u.id} className="border-b border-neutral-100 last:border-0">
-                    <td className="py-2.5 font-medium text-neutral-900">{u.email}</td>
-                    <td className="py-2.5 text-neutral-600">{u.full_name || '—'}</td>
+                  <tr key={u.id}>
+                    <td className="py-2.5 font-medium text-gray-900">{u.email}</td>
+                    <td className="py-2.5 text-gray-600">{u.full_name || '—'}</td>
                     <td className="py-2.5">
                       <span
                         className={
-                          'rounded-full px-2 py-0.5 text-[10px] font-semibold ' +
-                          (u.role === 'admin'
-                            ? 'bg-neutral-900 text-white'
-                            : 'bg-neutral-100 text-neutral-600')
+                          'inline-flex px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide leading-tight ' +
+                          (u.role === 'admin' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600')
                         }
                       >
                         {u.role}
@@ -140,7 +147,7 @@ export function UsersPage() {
                         onClick={() => handleDelete(u.email ?? '')}
                         disabled={u.id === profileQuery.data?.id}
                         title={u.id === profileQuery.data?.id ? 'You cannot delete your own account' : ''}
-                        className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-medium text-red-600 hover:border-red-300 disabled:opacity-40"
+                        className="border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-red-600 hover:border-red-300 disabled:opacity-40"
                       >
                         Delete
                       </button>

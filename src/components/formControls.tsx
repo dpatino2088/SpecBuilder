@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 
+// Luken portal design tokens: square corners, gray borders, uppercase labels.
 const controlClass =
-  'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 ' +
-  'transition outline-none hover:border-neutral-400 focus:border-neutral-900 ' +
-  'focus:ring-2 focus:ring-neutral-900/10';
+  'w-full px-3 py-2 border border-gray-300 rounded-none bg-white text-sm text-gray-900 ' +
+  'focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent ' +
+  'placeholder:text-gray-400 transition-colors';
 
-const labelClass = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-neutral-500';
+const labelClass = 'block text-xs font-medium uppercase tracking-wide text-gray-500 mb-1';
 
 export function LabeledText({
   label,
@@ -27,7 +28,7 @@ export function LabeledText({
         type={type}
         className={controlClass}
         value={value}
-        placeholder={placeholder ?? 'Enter value'}
+        placeholder={placeholder ?? ''}
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
@@ -54,7 +55,7 @@ export function LabeledTextarea({
         className={controlClass + ' resize-y'}
         rows={rows}
         value={value}
-        placeholder={placeholder ?? 'Enter value'}
+        placeholder={placeholder ?? ''}
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
@@ -113,14 +114,14 @@ export function FileInput({
         <input
           type="file"
           accept="image/*"
-          className="block w-full text-xs text-neutral-600 file:mr-3 file:rounded-md file:border-0 file:bg-neutral-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-neutral-700"
+          className="block w-full text-xs text-gray-600 file:mr-3 file:rounded-none file:border-0 file:bg-gray-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:uppercase file:tracking-wide file:text-white hover:file:bg-gray-800"
           onChange={(e) => handle(e.target.files?.[0])}
         />
         {hasValue && (
           <button
             type="button"
             onClick={onClear}
-            className="shrink-0 rounded-md border border-neutral-300 px-2 py-1 text-[11px] text-neutral-600 hover:border-neutral-400"
+            className="shrink-0 rounded-none border border-gray-300 px-2 py-1 text-[11px] text-gray-600 hover:border-gray-400"
           >
             Remove
           </button>
@@ -132,9 +133,9 @@ export function FileInput({
 
 export function SectionCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-[var(--color-line)] bg-white p-5">
+    <section className="border border-gray-200 bg-white p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-900">{title}</h2>
         {action}
       </div>
       <div className="flex flex-col gap-4">{children}</div>

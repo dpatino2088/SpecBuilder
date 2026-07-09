@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { toast, useConfirm } from '../components/feedback';
 import {
   requestItemCount,
   useCreateRequest,
@@ -26,8 +28,12 @@ function reqLabel(n: number) {
   return `REQ-${String(n).padStart(4, '0')}`;
 }
 
+const btnPrimary =
+  'inline-flex items-center justify-center gap-2 bg-gray-900 px-6 py-3 text-sm font-medium uppercase tracking-wide text-white transition-colors hover:bg-gray-800 disabled:opacity-50';
+
 export function RequestsListPage() {
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [trashed, setTrashed] = useState(false);
   const [search, setSearch] = useState('');
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
@@ -54,8 +60,15 @@ export function RequestsListPage() {
   }
 
   async function handleHardDelete(id: string) {
-    if (!window.confirm('Permanently delete this request and its products? This cannot be undone.')) return;
+    const ok = await confirm({
+      title: 'Delete permanently',
+      message: 'Permanently delete this request and its products? This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     await hardDelete.mutateAsync(id);
+    toast.success('Request deleted');
   }
 
   async function handlePdf(row: RequestListItem) {
@@ -69,129 +82,147 @@ export function RequestsListPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="space-y-6">
       {/* Page header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold uppercase tracking-tight text-neutral-900">Product Requests</h1>
-          <p className="mt-0.5 text-sm text-neutral-500">Requests to create products in the ERP catalog</p>
+          <h1 className="mb-2 text-3xl font-light uppercase tracking-widest text-gray-900">Product Requests</h1>
+          <p className="text-gray-600">Requests to create products in the ERP catalog</p>
         </div>
-        <button
-          onClick={handleNew}
-          disabled={create.isPending}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
-        >
-          <Icon name="plus" /> {create.isPending ? 'Creating…' : 'New request'}
+        <button onClick={handleNew} disabled={create.isPending} className={btnPrimary}>
+          <Plus className="h-4 w-4" />
+          {create.isPending ? 'Creating…' : 'New request'}
         </button>
       </div>
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full max-w-xs">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400">
-            <Icon name="search" />
-          </span>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search REQ #, requester…"
-            className="w-full rounded-lg border border-neutral-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10"
-          />
-        </div>
-        <div className="flex rounded-lg border border-neutral-300 p-0.5">
-          <button
-            onClick={() => setTrashed(false)}
-            className={'rounded-md px-3 py-1 text-xs font-medium transition ' + (!trashed ? 'bg-neutral-900 text-white' : 'text-neutral-600')}
-          >
-            Active
-          </button>
-          <button
-            onClick={() => setTrashed(true)}
-            className={'rounded-md px-3 py-1 text-xs font-medium transition ' + (trashed ? 'bg-neutral-900 text-white' : 'text-neutral-600')}
-          >
-            Trash
-          </button>
-        </div>
-      </div>
-
       {list.isError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
           Failed to load: {(list.error as Error).message}
         </div>
       )}
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-[var(--color-line)] bg-white">
-        {list.isLoading ? (
-          <div className="p-10 text-center text-sm text-neutral-500">Loading…</div>
-        ) : rows.length === 0 ? (
-          <div className="p-10 text-center text-sm text-neutral-500">
-            {trashed ? 'Trash is empty.' : search ? 'No requests match your search.' : 'No requests yet. Create the first one with “New request”.'}
+      {/* Toolbar */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[200px] max-w-sm flex-1">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+              <Icon name="search" size={14} />
+            </span>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search REQ #, requester…"
+              className="w-full border border-gray-300 py-2 pl-9 pr-3 text-xs focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900"
+            />
           </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-[var(--color-line)] bg-neutral-50 text-left text-[11px] uppercase tracking-wide text-neutral-500">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Request</th>
-                <th className="px-4 py-3 font-semibold">Requested by</th>
-                <th className="px-4 py-3 font-semibold">Created</th>
-                <th className="px-4 py-3 font-semibold">Products</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="cursor-pointer border-b border-neutral-100 last:border-0 hover:bg-neutral-50"
-                  onClick={() => !trashed && navigate(`/requests/${row.id}`)}
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-md bg-neutral-100 text-neutral-500">
-                        <Icon name="box" />
-                      </span>
-                      <span className="font-mono text-xs font-semibold text-neutral-900">{reqLabel(row.req_no)}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-neutral-600">
-                    {row.requester?.full_name || row.requester?.email || '—'}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-neutral-500">{formatDate(row.created_at)}</td>
-                  <td className="px-4 py-3 text-xs text-neutral-600">{requestItemCount(row)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={row.status} /></td>
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end gap-1.5">
-                      {trashed ? (
-                        <>
-                          <IconButton icon="restore" title="Restore" onClick={() => restore.mutateAsync(row.id)} />
-                          <IconButton icon="trash" title="Delete permanently" danger onClick={() => handleHardDelete(row.id)} />
-                        </>
-                      ) : (
-                        <>
-                          <IconButton icon="eye" title="Open" onClick={() => navigate(`/requests/${row.id}`)} />
-                          <IconButton
-                            icon="download"
-                            title={pdfBusy === row.id ? 'Generating PDF…' : 'Download PDF'}
-                            disabled={pdfBusy === row.id}
-                            onClick={() => handlePdf(row)}
-                          />
-                          <IconButton icon="trash" title="Delete" danger onClick={() => softDelete.mutateAsync(row.id)} />
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {!list.isLoading && rows.length > 0 && (
-          <div className="border-t border-[var(--color-line)] bg-neutral-50 px-4 py-2.5 text-right text-[11px] text-neutral-500">
-            {rows.length} request{rows.length === 1 ? '' : 's'}
+          <div className="flex border border-gray-300">
+            <button
+              onClick={() => setTrashed(false)}
+              className={'px-3 py-2 text-xs font-medium uppercase tracking-wide transition-colors ' + (!trashed ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100')}
+            >
+              Active
+            </button>
+            <button
+              onClick={() => setTrashed(true)}
+              className={'px-3 py-2 text-xs font-medium uppercase tracking-wide transition-colors ' + (trashed ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100')}
+            >
+              Trash
+            </button>
           </div>
-        )}
+          <span className="ml-auto text-xs text-gray-500">
+            {rows.length} request{rows.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+        {/* Table */}
+        <div className="border border-gray-200 bg-white">
+          <div className="overflow-x-auto">
+            {list.isLoading ? (
+              <div className="py-12 text-center text-xs text-gray-500">Loading…</div>
+            ) : rows.length === 0 ? (
+              <div className="py-12 text-center text-xs text-gray-500">
+                {trashed ? 'Trash is empty.' : search ? 'No requests match your search.' : 'No requests yet. Create the first one with “New request”.'}
+              </div>
+            ) : (
+              <table className="w-full">
+                <thead className="border-b border-gray-200 bg-gray-50">
+                  <tr>
+                    <th className="w-12 px-2 py-2"></th>
+                    <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Request</th>
+                    <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Requested by</th>
+                    <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Created</th>
+                    <th className="px-3 py-2 text-right text-[10px] font-medium uppercase tracking-wider text-gray-500">Products</th>
+                    <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-gray-500">Status</th>
+                    <th className="w-24 px-3 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {rows.map((row) => (
+                    <tr
+                      key={row.id}
+                      className="cursor-pointer transition-colors hover:bg-gray-50"
+                      onClick={() => !trashed && navigate(`/requests/${row.id}`)}
+                    >
+                      <td className="px-2 py-1.5">
+                        <div className="flex h-10 w-10 items-center justify-center border border-gray-200 bg-gray-100 text-gray-400">
+                          <Icon name="box" size={16} />
+                        </div>
+                      </td>
+                      <td className="px-3 py-1.5">
+                        <p className="font-mono text-xs font-medium text-gray-900">{reqLabel(row.req_no)}</p>
+                      </td>
+                      <td className="px-3 py-1.5 text-xs text-gray-500">
+                        {row.requester?.full_name || row.requester?.email || '—'}
+                      </td>
+                      <td className="px-3 py-1.5 text-xs text-gray-500">{formatDate(row.created_at)}</td>
+                      <td className="px-3 py-1.5 text-right text-xs tabular-nums text-gray-600">{requestItemCount(row)}</td>
+                      <td className="px-3 py-1.5">
+                        <StatusBadge status={row.status} />
+                      </td>
+                      <td className="px-3 py-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
+                          {trashed ? (
+                            <>
+                              <IconButton
+                                icon="restore"
+                                title="Restore"
+                                onClick={async () => {
+                                  await restore.mutateAsync(row.id);
+                                  toast.success('Request restored');
+                                }}
+                              />
+                              <IconButton icon="trash" title="Delete permanently" danger onClick={() => handleHardDelete(row.id)} />
+                            </>
+                          ) : (
+                            <>
+                              <IconButton icon="eye" title="Open" onClick={() => navigate(`/requests/${row.id}`)} />
+                              <IconButton
+                                icon="download"
+                                title={pdfBusy === row.id ? 'Generating PDF…' : 'Download PDF'}
+                                disabled={pdfBusy === row.id}
+                                onClick={() => handlePdf(row)}
+                              />
+                              <IconButton
+                                icon="trash"
+                                title="Move to trash"
+                                danger
+                                onClick={async () => {
+                                  await softDelete.mutateAsync(row.id);
+                                  toast.info('Moved to trash');
+                                }}
+                              />
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

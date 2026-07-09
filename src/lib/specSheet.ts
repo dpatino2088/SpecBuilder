@@ -34,6 +34,11 @@ export interface SpecSheetData {
   brand: string;
   /** Brand catalog id (FK to brands) selected in the Builder dropdown. */
   brandId: string;
+  /** Category / subcategory catalog ids (drive the dynamic form template). */
+  categoryId: string;
+  subcategoryId: string;
+  /** Dynamic attribute answers keyed by form_fields.field_key. */
+  attributes: Record<string, string>;
   /** Manufacturer SKU typed directly (the code already exists — we don't generate it). */
   manufacturerSku: string;
   /** Commercial fields consumed by purchasing (kept as strings in the form). */
@@ -89,21 +94,10 @@ export const MONTAJE_OPTIONS = [
   'Underwater',
 ] as const;
 
-export const DEFAULT_TECH_ROWS: TechRow[] = [
-  { campo: 'System lumens', valor: '0', unidad: 'lm', locked: true },
-  { campo: 'Color temperature', valor: '0', unidad: 'K', locked: true },
-  { campo: 'System wattage', valor: '0', unidad: 'W', locked: true },
-  { campo: 'MacAdam step', valor: '0', unidad: 'SDCM', locked: true },
-  { campo: 'Source lumens', valor: '0', unidad: 'lm', locked: true },
-  { campo: 'LED lifespan', valor: '>50,000h L80 B10', unidad: 'h', locked: true },
-  { campo: 'Source wattage', valor: '0', unidad: 'W', locked: true },
-  { campo: 'Luminous efficacy', valor: '0', unidad: 'lm/W', locked: true },
-  { campo: 'Emergency mode lumens', valor: '0', unidad: 'lm', locked: true },
-  { campo: 'Emission flux > 90°', valor: '0', unidad: 'lm', locked: true },
-  { campo: 'Light Output Ratio (L.O.R.)', valor: '0', unidad: '%', locked: true },
-  { campo: 'Control', valor: 'On/Off', unidad: '-', locked: true },
-  { campo: 'CRI (minimum)', valor: '0', unidad: 'Ra', locked: true },
-];
+// Technical-data rows are no longer hardcoded. They are configured per category
+// / subcategory in Settings (table form_tech_presets) and loaded into a new
+// product when a category is chosen. New sheets start with an empty list.
+export const DEFAULT_TECH_ROWS: TechRow[] = [];
 
 export function createDefaultSpecSheet(): SpecSheetData {
   return {
@@ -111,6 +105,9 @@ export function createDefaultSpecSheet(): SpecSheetData {
     name: '',
     brand: '',
     brandId: '',
+    categoryId: '',
+    subcategoryId: '',
+    attributes: {},
     manufacturerSku: '',
     listPrice: '',
     currency: 'USD',
@@ -161,6 +158,7 @@ export function composeDescription(data: Pick<SpecSheetData, 'sku' | 'montaje'>)
 export function cloneSpecSheet(data: SpecSheetData): SpecSheetData {
   return {
     ...data,
+    attributes: { ...data.attributes },
     configuraciones: data.configuraciones.map((c) => ({ ...c })),
     colores: data.colores.map((c) => ({ ...c })),
     datosTecnicos: data.datosTecnicos.map((t) => ({ ...t })),
@@ -178,6 +176,7 @@ export function normalizeSpecSheet(raw: Partial<SpecSheetData> | null | undefine
   return {
     ...base,
     ...raw,
+    attributes: raw.attributes && typeof raw.attributes === 'object' ? { ...raw.attributes } : base.attributes,
     configuraciones:
       raw.configuraciones && raw.configuraciones.length
         ? raw.configuraciones.map((c) => ({
