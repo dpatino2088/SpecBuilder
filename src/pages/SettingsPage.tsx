@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast, useConfirm } from '../components/feedback';
-import { useProfile } from '../lib/profileApi';
+import { roleAtLeast, useProfile } from '../lib/profileApi';
 import {
   useAdminSections,
   useAdminTechPresets,
@@ -51,7 +51,7 @@ const btnGhost =
 
 export function SettingsPage() {
   const profileQuery = useProfile();
-  const isAdmin = profileQuery.data?.role === 'admin';
+  const isAdmin = roleAtLeast(profileQuery.data?.role, 'admin');
 
   const confirm = useConfirm();
   const catsQuery = useCategories(true);

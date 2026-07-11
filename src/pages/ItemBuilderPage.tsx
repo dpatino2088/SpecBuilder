@@ -46,6 +46,9 @@ const btnPrimary =
 
 const CURRENCY_OPTIONS = ['USD', 'EUR', 'COP', 'MXN'].map((c) => ({ value: c, label: c }));
 
+// Mutually-exclusive fixture-type fields (Lighting): a product is one of these.
+const EXCLUSIVE_TYPE_KEYS = ['shape', 'track', 'profile'];
+
 export function ItemBuilderPage() {
   const { requestId, itemId } = useParams<{ requestId: string; itemId: string }>();
   const navigate = useNavigate();
@@ -99,7 +102,18 @@ export function ItemBuilderPage() {
     // nothing is persisted until Save). A hand-written description would be
     // rebuilt from the attributes here — attributes are the source of truth.
     setDescDirty(false);
-    setData((prev) => ({ ...prev, attributes: { ...prev.attributes, [fieldKey]: value } }));
+    setData((prev) => {
+      const attributes = { ...prev.attributes, [fieldKey]: value };
+      // Fixture type is mutually exclusive: a product is EITHER a shaped fixture
+      // (round/square/linear…) OR a track OR a profile. Picking one clears the
+      // other two so you can never select all three at once.
+      if (value && EXCLUSIVE_TYPE_KEYS.includes(fieldKey)) {
+        for (const other of EXCLUSIVE_TYPE_KEYS) {
+          if (other !== fieldKey) attributes[other] = '';
+        }
+      }
+      return { ...prev, attributes };
+    });
   };
 
   const setBrand = (brandId: string) => {
@@ -156,8 +170,13 @@ export function ItemBuilderPage() {
   // so it always reflects the current attributes). Once the user edits it by
   // hand, `descDirty` freezes it and their text wins.
   const autoDescription = useMemo(
-    () => composeDescriptionFromTemplate(sections, data.attributes),
-    [sections, data.attributes],
+    () =>
+      composeDescriptionFromTemplate(sections, data.attributes, {
+        width: data.ancho,
+        height: data.alto,
+        depth: data.fondo,
+      }),
+    [sections, data.attributes, data.ancho, data.alto, data.fondo],
   );
   const descriptionValue = descDirty ? data.description : autoDescription || data.description;
 

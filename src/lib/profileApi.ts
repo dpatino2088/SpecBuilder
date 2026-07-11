@@ -7,7 +7,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { useAuth } from '../hooks/useAuth';
 
-export type UserRole = 'admin' | 'user';
+export type UserRole = 'super_admin' | 'admin' | 'user';
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: 'Super admin',
+  admin: 'Admin',
+  user: 'User',
+};
+
+const ROLE_RANK: Record<UserRole, number> = { user: 0, admin: 1, super_admin: 2 };
+
+/** True when `role` is at least as privileged as `min`. */
+export function roleAtLeast(role: UserRole | undefined, min: UserRole): boolean {
+  if (!role) return false;
+  return ROLE_RANK[role] >= ROLE_RANK[min];
+}
 
 export interface Profile {
   id: string;
@@ -91,6 +105,20 @@ export function useCreateUser() {
       if (error) throw new Error(await readFnError(error));
       if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
       return data as CreateUserResult;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+  });
+}
+
+export function useSetUserRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ email, role }: { email: string; role: UserRole }): Promise<void> => {
+      const { data, error } = await supabase.functions.invoke('admin-users', {
+        body: { action: 'set_role', email, role },
+      });
+      if (error) throw new Error(await readFnError(error));
+      if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });

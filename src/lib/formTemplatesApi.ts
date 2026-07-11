@@ -357,20 +357,78 @@ export function useDuplicateCategory() {
   });
 }
 
+/** Physical product measurements (mm) used to build the dimension token. */
+export interface ProductDimensions {
+  width?: string;
+  height?: string;
+  depth?: string;
+}
+
+/**
+ * Build the linear-product dimension token from the product measurements,
+ * gated by the fixture type (mutually exclusive: Track | Profile | Linear):
+ *   • Track / Profile → "W x H x D mm" (e.g. "9 x 13 x 2000mm")
+ *   • Linear (shape = 'L') → length only, taken from Depth (e.g. "2000mm")
+ * Returns '' when it does not apply or no measurements are present.
+ */
+function buildDimensionToken(
+  attributes: Record<string, string>,
+  dimensions?: ProductDimensions,
+): string {
+  const isTrackOrProfile = Boolean(
+    (attributes.track ?? '').trim() || (attributes.profile ?? '').trim(),
+  );
+  const isLinear = (attributes.shape ?? '').trim() === 'L';
+  const w = (dimensions?.width ?? '').trim();
+  const h = (dimensions?.height ?? '').trim();
+  const d = (dimensions?.depth ?? '').trim();
+
+  if (isTrackOrProfile) {
+    const nums = [w, h, d].filter(Boolean);
+    return nums.length ? `${nums.join(' x ')}mm` : '';
+  }
+  if (isLinear) {
+    return d ? `${d}mm` : '';
+  }
+  return '';
+}
+
 // ── Description composer (generic, from template + answers) ──────────────────
 /**
  * Build the "/"-separated description from the fields flagged
  * include_in_description, in section/field order, using the option label for
  * selects, "Yes"→field label for booleans, and the raw value (+unit) otherwise.
+ *
+ * For linear products (Track / Profile / Linear shape) a single dimension token
+ * built from the product measurements is injected right after the type field.
  */
 export function composeDescriptionFromTemplate(
   sections: FormSection[],
   attributes: Record<string, string>,
+  dimensions?: ProductDimensions,
 ): string {
+  const dimensionToken = buildDimensionToken(attributes, dimensions);
+  const isTrackOrProfile = Boolean(
+    (attributes.track ?? '').trim() || (attributes.profile ?? '').trim(),
+  );
+
   const parts: string[] = [];
+  let dimensionEmitted = false;
+  const emitDimension = () => {
+    if (!dimensionEmitted && dimensionToken) {
+      parts.push(dimensionToken);
+      dimensionEmitted = true;
+    }
+  };
+
   for (const section of sections) {
     for (const field of section.fields) {
-      if (!field.include_in_description) continue;
+      if (!field.include_in_description) {
+        // Linear fixtures (shape = 'L') expose no visible type label, so inject
+        // the length token at the shape field's position.
+        if (field.field_key === 'shape' && !isTrackOrProfile) emitDimension();
+        continue;
+      }
       const raw = (attributes[field.field_key] ?? '').trim();
       if (!raw) continue;
       if (field.type === 'select') {
@@ -381,6 +439,8 @@ export function composeDescriptionFromTemplate(
       } else {
         parts.push(field.unit ? `${raw} ${field.unit}` : raw);
       }
+      // Track / Profile: append the "W x H x D mm" token right after the type.
+      if (field.field_key === 'track' || field.field_key === 'profile') emitDimension();
     }
   }
   return parts.join(' / ');

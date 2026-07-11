@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { RequireRole } from './components/RequireRole';
 import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -30,11 +31,39 @@ export default function App() {
         <Route path="/requests/:requestId" element={<RequestDetailPage />} />
         <Route path="/requests/:requestId/items/new" element={<ItemBuilderPage />} />
         <Route path="/requests/:requestId/items/:itemId" element={<ItemBuilderPage />} />
-        <Route path="/brands" element={<BrandsPage />} />
-        <Route path="/attachments" element={<AttachmentsPage />} />
+        <Route
+          path="/brands"
+          element={
+            <RequireRole min="admin">
+              <BrandsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/attachments"
+          element={
+            <RequireRole min="admin">
+              <AttachmentsPage />
+            </RequireRole>
+          }
+        />
         <Route path="/account" element={<AccountPage />} />
-        <Route path="/users" element={<UsersPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+        <Route
+          path="/users"
+          element={
+            <RequireRole min="admin">
+              <UsersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireRole min="admin">
+              <SettingsPage />
+            </RequireRole>
+          }
+        />
       </Route>
       <Route path="/" element={<Navigate to="/requests" replace />} />
       <Route path="/specs" element={<Navigate to="/requests" replace />} />

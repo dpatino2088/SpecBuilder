@@ -1,11 +1,15 @@
 // Edge Function: admin-users
-// Admin-only user management for SpecBuilder. Uses the service role (auto env)
+// Super-admin user management for SpecBuilder. Uses the service role (auto env)
 // so it can create auth users — this MUST live server-side, never in the browser.
 //
-// Auth model:
-//   - Normal calls require a valid JWT whose profile.role = 'admin'.
-//   - Bootstrap: when NO admin exists yet, a call carrying the correct
-//     `x-bootstrap-secret` header may create the first admin. Once an admin
+// Actions: create | delete | set_role.
+//
+// Auth model (by action):
+//   - create:            super_admin only (or bootstrap).
+//   - delete / set_role: admin or super_admin.
+//   - granting/removing the super_admin role: super_admin only.
+//   - Bootstrap: when NO super_admin exists yet, a call carrying the correct
+//     `x-bootstrap-secret` header may create the first one. Once a super_admin
 //     exists this path is permanently inert.
 //
 // Email: new users are invited via Supabase's native invite email (same
@@ -93,9 +97,13 @@ Deno.serve(async (req: Request) => {
   const { count: adminCount } = await admin
     .from('profiles')
     .select('id', { count: 'exact', head: true })
-    .eq('role', 'admin');
+    .eq('role', 'super_admin');
 
-  let isAuthorized = false;
+  // Authorization by role:
+  //   • create           → super_admin only (or bootstrap)
+  //   • set_role / delete → admin or super_admin
+  //   • granting/removing super_admin → super_admin only
+  let callerRole: string | null = null;
   if (jwt) {
     const { data: userData } = await admin.auth.getUser(jwt);
     if (userData.user) {
@@ -104,19 +112,44 @@ Deno.serve(async (req: Request) => {
         .select('role')
         .eq('id', userData.user.id)
         .single();
-      isAuthorized = prof?.role === 'admin';
+      callerRole = prof?.role ?? null;
     }
   }
-  if (!isAuthorized && (adminCount ?? 0) === 0 && bootstrapSecret === BOOTSTRAP_SECRET) {
-    isAuthorized = true; // first-admin bootstrap
-  }
-  if (!isAuthorized) return json({ error: 'No autorizado (se requiere admin)' }, 403);
+  const bootstrap = (adminCount ?? 0) === 0 && bootstrapSecret === BOOTSTRAP_SECRET;
+  const isSuper = callerRole === 'super_admin' || bootstrap;
+  const isAdmin = callerRole === 'admin' || isSuper;
+  if (!isAdmin) return json({ error: 'No autorizado (se requiere admin)' }, 403);
+
+  const ROLES = ['super_admin', 'admin', 'user'];
+  const normalizeRole = (r?: string) => (ROLES.includes(r ?? '') ? (r as string) : 'user');
 
   const action = body.action ?? 'create';
 
-  if (action === 'create') {
+  if (action === 'set_role') {
     const email = (body.email ?? '').trim().toLowerCase();
-    const role = body.role === 'admin' ? 'admin' : 'user';
+    const role = normalizeRole(body.role);
+    if (!email) return json({ error: 'Email requerido' }, 400);
+    const { data: prof } = await admin
+      .from('profiles')
+      .select('id, role')
+      .eq('email', email)
+      .single();
+    if (!prof) return json({ error: 'Usuario no encontrado' }, 404);
+    // Only super admins can grant or modify the super_admin role.
+    if ((role === 'super_admin' || prof.role === 'super_admin') && !isSuper) {
+      return json({ error: 'Solo un super admin puede gestionar el rol super admin' }, 403);
+    }
+    const { error: authErr } = await admin.auth.admin.updateUserById(prof.id, { app_metadata: { role } });
+    if (authErr) return json({ error: authErr.message }, 400);
+    const { error: profErr } = await admin.from('profiles').update({ role }).eq('id', prof.id);
+    if (profErr) return json({ error: profErr.message }, 400);
+    return json({ ok: true, email, role });
+  }
+
+  if (action === 'create') {
+    if (!isSuper) return json({ error: 'Solo un super admin puede crear usuarios' }, 403);
+    const email = (body.email ?? '').trim().toLowerCase();
+    const role = normalizeRole(body.role);
     if (!email) return json({ error: 'Email requerido' }, 400);
 
     const redirectTo = (body.redirectTo || Deno.env.get('APP_URL') || '').trim();

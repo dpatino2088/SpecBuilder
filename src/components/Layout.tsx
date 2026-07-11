@@ -1,16 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { ClipboardList, LogOut, Paperclip, Settings, Tags, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useProfile } from '../lib/profileApi';
+import { roleAtLeast, useProfile, type UserRole } from '../lib/profileApi';
 
-type NavItem = { name: string; to: string; icon: typeof ClipboardList; adminOnly?: boolean };
+type NavItem = { name: string; to: string; icon: typeof ClipboardList; minRole?: UserRole };
 
 const navigation: NavItem[] = [
   { name: 'Product requests', to: '/requests', icon: ClipboardList },
-  { name: 'Brands', to: '/brands', icon: Tags, adminOnly: true },
-  { name: 'Users', to: '/users', icon: Users, adminOnly: true },
-  { name: 'Attachments', to: '/attachments', icon: Paperclip },
-  { name: 'Settings', to: '/settings', icon: Settings, adminOnly: true },
+  { name: 'Brands', to: '/brands', icon: Tags, minRole: 'admin' },
+  { name: 'Users', to: '/users', icon: Users, minRole: 'admin' },
+  { name: 'Attachments', to: '/attachments', icon: Paperclip, minRole: 'admin' },
+  { name: 'Settings', to: '/settings', icon: Settings, minRole: 'admin' },
 ];
 
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
@@ -20,8 +20,7 @@ const navItemClass = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
-  const isAdmin = profile?.role === 'admin';
-  const items = navigation.filter((i) => !i.adminOnly || isAdmin);
+  const items = navigation.filter((i) => !i.minRole || roleAtLeast(profile?.role, i.minRole));
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-white">
