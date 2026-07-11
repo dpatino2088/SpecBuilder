@@ -29,6 +29,7 @@ function FieldControl({
           onChange={onChange}
           options={field.options.map((o) => ({ value: o.value, label: o.label }))}
           placeholder="— choose —"
+          allowCustom
         />
       );
     case 'boolean':

@@ -77,6 +77,7 @@ export function ProductOverview({ data, sections = [] }: { data: SpecSheetData; 
             <div className="mt-0.5 divide-y divide-gray-100">
               <Row label="SKU" value={<span className="font-mono">{dash(data.manufacturerSku)}</span>} />
               <Row label="Brand" value={dash(brand)} />
+              {data.vendor && <Row label="Vendor" value={dash(data.vendor)} />}
               <Row label="Name" value={<span className="font-medium">{dash(data.productName)}</span>} />
             </div>
           </div>

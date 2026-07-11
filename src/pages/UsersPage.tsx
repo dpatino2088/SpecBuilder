@@ -99,17 +99,25 @@ export function UsersPage() {
           {created && (
             <div className="border border-green-200 bg-green-50 px-3 py-3 text-xs text-green-800">
               <p className="font-semibold">User created: {created.email}</p>
-              <p className="mt-1">
-                Temporary password:{' '}
-                <code className="bg-white px-1.5 py-0.5 font-mono text-[13px] text-gray-900">
-                  {created.tempPassword}
-                </code>
-              </p>
-              <p className="mt-1 text-green-700">
-                {created.emailed
-                  ? 'An email with these details was sent.'
-                  : 'Email is not configured: share this password manually.'}
-              </p>
+              {created.invited ? (
+                <p className="mt-1 text-green-700">
+                  An invitation email was sent. They&apos;ll click the link to set their own password.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-1">
+                    Temporary password:{' '}
+                    <code className="bg-white px-1.5 py-0.5 font-mono text-[13px] text-gray-900">
+                      {created.tempPassword}
+                    </code>
+                  </p>
+                  <p className="mt-1 text-green-700">
+                    {created.emailed
+                      ? 'An email with these details was sent.'
+                      : 'Email is not configured: share this password manually.'}
+                  </p>
+                </>
+              )}
             </div>
           )}
         </SectionCard>

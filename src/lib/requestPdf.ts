@@ -111,7 +111,9 @@ export function downloadRequestPdf(header: RequestPdfHeader, items: RequestItemR
 
   for (const item of items) {
     const d = item.data;
-    const brand = item.brand?.name || d.brand || '—';
+    const brandName = item.brand?.name || d.brand || '—';
+    const vendor = (d.vendor || '').trim();
+    const brand = vendor ? `${brandName}\nvia ${vendor}` : brandName;
     const listNum = item.list_price;
     const discNum = item.discount_pct;
     const netNum =

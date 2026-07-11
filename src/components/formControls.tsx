@@ -19,7 +19,7 @@ export function LabeledText({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  type?: 'text' | 'number';
+  type?: 'text' | 'number' | 'password';
 }) {
   return (
     <label className="block">

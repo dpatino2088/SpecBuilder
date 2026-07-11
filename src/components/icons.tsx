@@ -12,6 +12,7 @@ type IconName =
   | 'plus'
   | 'check'
   | 'box'
+  | 'file'
   | 'search';
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -80,6 +81,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m21 21-4.3-4.3" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6" />
     </>
   ),
 };

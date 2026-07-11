@@ -8,9 +8,10 @@
 //     `x-bootstrap-secret` header may create the first admin. Once an admin
 //     exists this path is permanently inert.
 //
-// Email: if RESEND_API_KEY (+ optional MAIL_FROM) secrets are set, the temp
-// password is emailed via Resend. Otherwise it is only returned in the response
-// so the admin can share it manually.
+// Email: new users are invited via Supabase's native invite email (same
+// provider as password recovery); the invitee sets their own password. If the
+// invite cannot be sent, it falls back to a temp password (emailed via Resend
+// when RESEND_API_KEY is set, otherwise returned so the admin shares it).
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -18,7 +19,8 @@ const BOOTSTRAP_SECRET = 'sb-bootstrap-9f3a7c2e8d1b4a6f';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, x-bootstrap-secret',
+  'Access-Control-Allow-Headers':
+    'authorization, content-type, apikey, x-client-info, x-bootstrap-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -70,7 +72,13 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  let body: { action?: string; email?: string; role?: string; full_name?: string };
+  let body: {
+    action?: string;
+    email?: string;
+    role?: string;
+    full_name?: string;
+    redirectTo?: string;
+  };
   try {
     body = await req.json();
   } catch {
@@ -111,6 +119,29 @@ Deno.serve(async (req: Request) => {
     const role = body.role === 'admin' ? 'admin' : 'user';
     if (!email) return json({ error: 'Email requerido' }, 400);
 
+    const redirectTo = (body.redirectTo || Deno.env.get('APP_URL') || '').trim();
+
+    // ── Preferred path: native Supabase invite email ──
+    // Uses the same email provider as password recovery. The invitee clicks the
+    // link and sets their own password (lands on /reset-password with a session).
+    const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: body.full_name ? { full_name: body.full_name } : {},
+      redirectTo: redirectTo || undefined,
+    });
+
+    if (!inviteErr && invited?.user) {
+      // Set the role (invite does not accept app_metadata directly) + sync profile.
+      await admin.auth.admin.updateUserById(invited.user.id, { app_metadata: { role } });
+      await admin
+        .from('profiles')
+        .upsert(
+          { id: invited.user.id, email, role, full_name: body.full_name ?? null },
+          { onConflict: 'id' },
+        );
+      return json({ ok: true, email, role, invited: true, emailed: true });
+    }
+
+    // ── Fallback: create with a temp password (invite/email unavailable) ──
     const tempPassword = genPassword();
     const { data: created, error } = await admin.auth.admin.createUser({
       email,
@@ -119,7 +150,7 @@ Deno.serve(async (req: Request) => {
       app_metadata: { role },
       user_metadata: body.full_name ? { full_name: body.full_name } : {},
     });
-    if (error) return json({ error: error.message }, 400);
+    if (error) return json({ error: inviteErr?.message ?? error.message }, 400);
 
     // Ensure profile role is correct (the trigger reads app_metadata, this is a safety net).
     await admin
@@ -130,7 +161,7 @@ Deno.serve(async (req: Request) => {
       );
 
     const emailed = await sendTempPasswordEmail(email, tempPassword);
-    return json({ ok: true, email, role, tempPassword, emailed });
+    return json({ ok: true, email, role, invited: false, tempPassword, emailed });
   }
 
   if (action === 'delete') {

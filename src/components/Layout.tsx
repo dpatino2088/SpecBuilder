@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { ClipboardList, LogOut, Settings, Tags, Users } from 'lucide-react';
+import { ClipboardList, LogOut, Paperclip, Settings, Tags, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useProfile } from '../lib/profileApi';
 
@@ -9,6 +9,7 @@ const navigation: NavItem[] = [
   { name: 'Product requests', to: '/requests', icon: ClipboardList },
   { name: 'Brands', to: '/brands', icon: Tags, adminOnly: true },
   { name: 'Users', to: '/users', icon: Users, adminOnly: true },
+  { name: 'Attachments', to: '/attachments', icon: Paperclip },
   { name: 'Settings', to: '/settings', icon: Settings, adminOnly: true },
 ];
 
@@ -39,7 +40,15 @@ export function Layout() {
             </span>
           </div>
           <div className="flex flex-1 items-center justify-end gap-4 px-4 sm:px-6 lg:px-8">
-            {user?.email && <span className="hidden text-sm text-gray-500 sm:inline">{user.email}</span>}
+            {user?.email && (
+              <NavLink
+                to="/account"
+                title="Account settings"
+                className="hidden text-sm text-gray-500 hover:text-gray-900 sm:inline"
+              >
+                {user.email}
+              </NavLink>
+            )}
             <button
               onClick={() => signOut()}
               className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"

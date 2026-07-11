@@ -8,7 +8,6 @@ import { DynamicFields } from '../components/DynamicFields';
 import { ProductOverview } from '../components/ProductOverview';
 import {
   createDefaultSpecSheet,
-  type ConfigRow,
   type SpecSheetData,
   type TechRow,
 } from '../lib/specSheet';
@@ -18,14 +17,12 @@ import {
   useCategories,
   useFormTemplate,
   useSubcategories,
-  useTechPresets,
 } from '../lib/formTemplatesApi';
 import { useRequestItem, useSaveRequestItem } from '../lib/itemsApi';
 
 type TabId =
   | 'general'
   | 'imagenes'
-  | 'configuraciones'
   | 'tecnicos'
   | 'certificaciones'
   | 'notas'
@@ -34,7 +31,6 @@ type TabId =
 const TABS: { id: TabId; label: string }[] = [
   { id: 'general', label: 'General data' },
   { id: 'imagenes', label: 'Images' },
-  { id: 'configuraciones', label: 'Configurations' },
   { id: 'tecnicos', label: 'Technical data' },
   { id: 'certificaciones', label: 'Certifications' },
   { id: 'notas', label: 'Final notes' },
@@ -69,11 +65,22 @@ export function ItemBuilderPage() {
   const templateQuery = useFormTemplate(data.categoryId || null, data.subcategoryId || null);
   const sections = useMemo(() => templateQuery.data ?? [], [templateQuery.data]);
 
-  const techPresetsQuery = useTechPresets(data.categoryId || null, data.subcategoryId || null);
-  const presetTechRows = useMemo<TechRow[]>(
-    () => (techPresetsQuery.data ?? []).map((p) => ({ campo: p.field, valor: p.default_value, unidad: p.unit, locked: true })),
-    [techPresetsQuery.data],
-  );
+  // Technical rows mirrored from the General data answers: same data, no re-typing.
+  // Read-only here (the General data tab is the source of truth).
+  const generalDataTechRows = useMemo(() => {
+    const rows: { label: string; value: string; unit: string }[] = [];
+    for (const section of sections) {
+      for (const field of section.fields) {
+        const raw = (data.attributes[field.field_key] ?? '').trim();
+        if (!raw) continue;
+        let value = raw;
+        if (field.type === 'select') value = field.options.find((o) => o.value === raw)?.label ?? raw;
+        else if (field.type === 'boolean') value = raw === 'yes' || raw === 'true' ? 'Yes' : 'No';
+        rows.push({ label: field.label, value, unit: field.type === 'number' ? field.unit ?? '' : '' });
+      }
+    }
+    return rows;
+  }, [sections, data.attributes]);
 
   useEffect(() => {
     if (itemId && detailQuery.data && loadedRef.current !== itemId) {
@@ -87,28 +94,55 @@ export function ItemBuilderPage() {
   const set = <K extends keyof SpecSheetData>(key: K, value: SpecSheetData[K]) =>
     setData((prev) => ({ ...prev, [key]: value }));
 
-  const setAttribute = (fieldKey: string, value: string) =>
+  const setAttribute = (fieldKey: string, value: string) => {
+    // Modifying an answer re-enables the live auto-description (client-side only;
+    // nothing is persisted until Save). A hand-written description would be
+    // rebuilt from the attributes here — attributes are the source of truth.
+    setDescDirty(false);
     setData((prev) => ({ ...prev, attributes: { ...prev.attributes, [fieldKey]: value } }));
+  };
 
   const setBrand = (brandId: string) => {
-    const name = brandsQuery.data?.find((b) => b.id === brandId)?.name ?? '';
-    setData((prev) => ({ ...prev, brandId, brand: name }));
+    const brand = brandsQuery.data?.find((b) => b.id === brandId);
+    setData((prev) => ({ ...prev, brandId, brand: brand?.name ?? '', vendor: brand?.vendor ?? '' }));
   };
 
   const setCategory = (categoryId: string) => {
     const name = categoriesQuery.data?.find((c) => c.id === categoryId)?.name ?? '';
-    setData((prev) => ({ ...prev, categoryId, category: name, subcategoryId: '', subcategory: '' }));
+    setDescDirty(false);
+    setData((prev) => {
+      const brand = brandsQuery.data?.find((b) => b.id === prev.brandId);
+      // A brand stays selected only if it is global or sold in the new category.
+      const brandValid =
+        !prev.brandId ||
+        !categoryId ||
+        (brand ? brand.categoryIds.length === 0 || brand.categoryIds.includes(categoryId) : false);
+      return {
+        ...prev,
+        categoryId,
+        category: name,
+        subcategoryId: '',
+        subcategory: '',
+        ...(brandValid ? {} : { brandId: '', brand: '' }),
+      };
+    });
   };
 
   const setSubcategory = (subcategoryId: string) => {
     const name = subcategoriesQuery.data?.find((s) => s.id === subcategoryId)?.name ?? '';
+    setDescDirty(false);
     setData((prev) => ({ ...prev, subcategoryId, subcategory: name }));
   };
 
-  const brandOptions = useMemo(
-    () => (brandsQuery.data ?? []).map((b) => ({ value: b.id, label: b.name })),
-    [brandsQuery.data],
-  );
+  const brandOptions = useMemo(() => {
+    const all = brandsQuery.data ?? [];
+    // Once a category is chosen, only show brands sold in it (plus global brands
+    // with no category links). Without a category, show every brand.
+    const filtered = data.categoryId
+      ? all.filter((b) => b.categoryIds.length === 0 || b.categoryIds.includes(data.categoryId))
+      : all;
+    return filtered.map((b) => ({ value: b.id, label: b.name }));
+  }, [brandsQuery.data, data.categoryId]);
   const categoryOptions = useMemo(
     () => (categoriesQuery.data ?? []).map((c) => ({ value: c.id, label: c.name })),
     [categoriesQuery.data],
@@ -117,22 +151,6 @@ export function ItemBuilderPage() {
     () => (subcategoriesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
     [subcategoriesQuery.data],
   );
-
-  // Seed the Technical data tab from the category/subcategory presets. Only
-  // seeds while the rows are still empty or match the last auto-seeded set, so
-  // manual edits and already-saved rows are never overwritten.
-  const seededTechRef = useRef('');
-  useEffect(() => {
-    if (!data.categoryId) return;
-    setData((prev) => {
-      const currentJson = JSON.stringify(prev.datosTecnicos);
-      const untouched = prev.datosTecnicos.length === 0 || currentJson === seededTechRef.current;
-      if (!untouched) return prev;
-      const nextJson = JSON.stringify(presetTechRows);
-      seededTechRef.current = nextJson;
-      return currentJson === nextJson ? prev : { ...prev, datosTecnicos: presetTechRows };
-    });
-  }, [data.categoryId, data.subcategoryId, presetTechRows]);
 
   // Description auto-composes from the template answers (derived at render time,
   // so it always reflects the current attributes). Once the user edits it by
@@ -152,16 +170,6 @@ export function ItemBuilderPage() {
   const fmtMoney = (v: number) =>
     `${data.currency || 'USD'} ${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  const updateConfig = (i: number, patch: Partial<ConfigRow>) =>
-    setData((p) => ({
-      ...p,
-      configuraciones: p.configuraciones.map((r, idx) => (idx === i ? { ...r, ...patch } : r)),
-    }));
-  const addConfig = () =>
-    setData((p) => ({ ...p, configuraciones: [...p.configuraciones, { codigo: '', descripcion: '', componente: '' }] }));
-  const removeConfig = (i: number) =>
-    setData((p) => ({ ...p, configuraciones: p.configuraciones.filter((_, idx) => idx !== i) }));
-
   const updateTech = (i: number, patch: Partial<TechRow>) =>
     setData((p) => ({ ...p, datosTecnicos: p.datosTecnicos.map((r, idx) => (idx === i ? { ...r, ...patch } : r)) }));
   const addTech = () =>
@@ -169,12 +177,16 @@ export function ItemBuilderPage() {
   const removeTech = (i: number) =>
     setData((p) => ({ ...p, datosTecnicos: p.datosTecnicos.filter((_, idx) => idx !== i) }));
 
-  async function handleSave() {
+  async function handleSave(close = false) {
     if (!requestId) return;
     // Persist the effective (possibly auto-composed) description.
     const payload = { ...data, description: descriptionValue };
     const row = await save.mutateAsync({ id: itemId ?? null, requestId, data: payload });
     toast.success('Product saved');
+    if (close) {
+      navigate(`/requests/${requestId}`);
+      return;
+    }
     if (isNew) navigate(`/requests/${requestId}/items/${row.id}`, { replace: true });
   }
 
@@ -201,10 +213,26 @@ export function ItemBuilderPage() {
               {isNew ? 'New Product' : data.productName || 'Product'}
             </h1>
           </div>
-          <button onClick={handleSave} disabled={save.isPending} className={btnPrimary}>
-            <Save className="h-4 w-4" />
-            {save.isPending ? 'Saving…' : 'Save'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              onClick={() => navigate(`/requests/${requestId}`)}
+              disabled={save.isPending}
+              className="px-4 py-2 text-xs font-medium uppercase tracking-wide text-gray-600 hover:text-gray-900 disabled:opacity-50"
+            >
+              Close
+            </button>
+            <button
+              onClick={() => handleSave(false)}
+              disabled={save.isPending}
+              className="inline-flex items-center gap-2 border border-gray-300 px-4 py-2 text-xs font-medium uppercase tracking-wide text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" />
+              {save.isPending ? 'Saving…' : 'Save'}
+            </button>
+            <button onClick={() => handleSave(true)} disabled={save.isPending} className={btnPrimary}>
+              Save and close
+            </button>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {TABS.map((t) => (
@@ -261,8 +289,19 @@ export function ItemBuilderPage() {
                   value={data.brandId}
                   onChange={setBrand}
                   options={brandOptions}
-                  placeholder={brandsQuery.isLoading ? 'Loading…' : '— choose brand —'}
+                  placeholder={
+                    brandsQuery.isLoading
+                      ? 'Loading…'
+                      : data.categoryId && brandOptions.length === 0
+                        ? 'No brands for this category'
+                        : '— choose brand —'
+                  }
                 />
+                {data.vendor && (
+                  <span className="mt-1 block text-[11px] text-gray-500">
+                    Vendor: <span className="font-medium text-gray-700">{data.vendor}</span>
+                  </span>
+                )}
               </Field>
               <LabeledText
                 label="Manufacturer SKU"
@@ -353,44 +392,48 @@ export function ItemBuilderPage() {
           </SectionCard>
         </div>
 
-        {/* Configurations */}
-        <div hidden={tab !== 'configuraciones'}>
-          <SectionCard
-            title="Configurations"
-            action={
-              <button onClick={addConfig} className="bg-gray-900 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-white hover:bg-gray-800">
-                + Configuration
-              </button>
-            }
-          >
-            {data.configuraciones.map((c, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
-                  <LabeledText label="Code" value={c.codigo} onChange={(v) => updateConfig(i, { codigo: v })} />
-                  <LabeledText label="Description" value={c.descripcion} onChange={(v) => updateConfig(i, { descripcion: v })} />
-                  <LabeledText label="Component" value={c.componente} onChange={(v) => updateConfig(i, { componente: v })} />
-                </div>
-                <RemoveBtn onClick={() => removeConfig(i)} />
-              </div>
-            ))}
-          </SectionCard>
-        </div>
-
         {/* Technical data */}
-        <div hidden={tab !== 'tecnicos'}>
+        <div hidden={tab !== 'tecnicos'} className="flex flex-col gap-4">
+          {/* Section 1: mirrored from General data (read-only, same data) */}
+          <SectionCard title="From general data">
+            <p className="-mt-1 text-[11px] text-gray-500">
+              These values come from the answers in the General data tab (CRI, CCT, wattage…). To change them, edit the
+              General data tab — they stay in sync and are never duplicated here.
+            </p>
+            {generalDataTechRows.length === 0 ? (
+              <div className="border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
+                {data.categoryId
+                  ? 'No attributes answered yet in General data.'
+                  : 'Choose a category (General data tab) to load its fields.'}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {generalDataTechRows.map((r, i) => (
+                  <div key={i} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-medium text-gray-700">{r.label}</div>
+                    <div className="border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">{r.value}</div>
+                    <div className="border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-500">{r.unit || '—'}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+
+          {/* Section 2: additional specs not captured in General data */}
           <SectionCard
-            title="Technical data"
+            title="Additional technical data"
             action={
               <button onClick={addTech} className="bg-gray-900 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-white hover:bg-gray-800">
                 + Row
               </button>
             }
           >
+            <p className="-mt-1 mb-1 text-[11px] text-gray-500">
+              Extra specs from the manufacturer datasheet that are not in General data (lumens, lifespan, MacAdam…).
+            </p>
             {data.datosTecnicos.length === 0 && (
               <div className="border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500">
-                {data.categoryId
-                  ? 'This category has no technical presets. Add rows manually, or configure them in Settings → Categories & forms.'
-                  : 'Choose a category (General data tab) to load its technical fields, or add rows manually.'}
+                No extra specs yet. Use “+ Row” to add any datasheet value not covered in General data.
               </div>
             )}
             {data.datosTecnicos.map((t, i) => (

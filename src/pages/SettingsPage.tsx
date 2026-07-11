@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast, useConfirm } from '../components/feedback';
 import { useProfile } from '../lib/profileApi';
 import {
@@ -139,7 +139,14 @@ export function SettingsPage() {
               categoryName={current.name}
               categoryActive={current.active}
               duplicating={duplicateCat.isPending}
-              onRename={(name) => updateCat.mutate({ id: activeCat, patch: { name } })}
+              onRename={async (name) => {
+                try {
+                  await updateCat.mutateAsync({ id: activeCat, patch: { name } });
+                  toast.success('Category renamed');
+                } catch (e) {
+                  toast.error(`Could not rename: ${(e as Error).message}`);
+                }
+              }}
               onToggle={(active) => updateCat.mutate({ id: activeCat, patch: { active } })}
               onDuplicate={async () => {
                 const row = await duplicateCat.mutateAsync({ sourceId: activeCat, name: `Copy of ${current.name}` });
@@ -194,15 +201,52 @@ function CategoryDetail({
   const sectionsQuery = useAdminSections(categoryId);
   const sections = sectionsQuery.data ?? [];
 
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(categoryName);
+
+  const startRename = () => {
+    setDraftName(categoryName);
+    setEditingName(true);
+  };
+  const commitRename = () => {
+    const next = draftName.trim();
+    if (next && next !== categoryName) onRename(next);
+    setEditingName(false);
+  };
+
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
-        <input
-          defaultValue={categoryName}
-          onBlur={(e) => e.target.value.trim() && e.target.value !== categoryName && onRename(e.target.value.trim())}
-          className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-light uppercase tracking-widest text-gray-900 focus:outline-none"
-        />
+        {editingName ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <input
+              autoFocus
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitRename();
+                if (e.key === 'Escape') setEditingName(false);
+              }}
+              className="min-w-0 flex-1 border border-gray-300 bg-white px-3 py-1.5 text-2xl font-light uppercase tracking-widest text-gray-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-gray-900"
+            />
+            <button onClick={commitRename} className={btnDark} title="Save name">
+              <Check className="h-4 w-4" />
+            </button>
+            <button onClick={() => setEditingName(false)} className={btnGhost} title="Cancel">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={startRename}
+            title="Rename category"
+            className="group flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span className="truncate text-2xl font-light uppercase tracking-widest text-gray-900">{categoryName}</span>
+            <Pencil className="h-4 w-4 shrink-0 text-gray-300 transition-colors group-hover:text-gray-600" />
+          </button>
+        )}
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-xs font-medium text-gray-600">
             <input type="checkbox" checked={categoryActive} onChange={(e) => onToggle(e.target.checked)} />
@@ -373,24 +417,44 @@ function SubcategoryManager({ categoryId, subs }: { categoryId: string; subs: Su
       <p className="mb-3 text-xs text-gray-500">
         Optional. A section can be shared by all subcategories or shown only for one (e.g. Chair vs Desk).
       </p>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {subs.length === 0 && <span className="text-xs text-gray-400">None yet.</span>}
-        {subs.map((s) => (
-          <span key={s.id} className="inline-flex items-center gap-2 border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700">
-            <span className={s.active ? '' : 'line-through opacity-60'}>{s.name}</span>
-            <button
-              onClick={() => update.mutate({ id: s.id, patch: { active: !s.active } })}
-              title={s.active ? 'Deactivate' : 'Activate'}
-              className="text-[10px] uppercase text-gray-400 hover:text-gray-700"
+      {subs.length === 0 ? (
+        <p className="mb-3 text-xs text-gray-400">None yet.</p>
+      ) : (
+        <div className="mb-3 grid grid-cols-1 gap-x-8 border-t border-gray-100 sm:grid-cols-2 lg:grid-cols-3">
+          {subs.map((s) => (
+            <div
+              key={s.id}
+              className="group flex items-center justify-between gap-2 border-b border-gray-100 py-1.5"
             >
-              {s.active ? 'on' : 'off'}
-            </button>
-            <button onClick={() => del(s)} title="Delete" className="text-gray-400 hover:text-red-600">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </span>
-        ))}
-      </div>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gray-300" aria-hidden />
+                <span className={'truncate text-sm ' + (s.active ? 'text-gray-700' : 'text-gray-400 line-through')}>
+                  {s.name}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <button
+                  onClick={() => update.mutate({ id: s.id, patch: { active: !s.active } })}
+                  title={s.active ? 'Deactivate' : 'Activate'}
+                  className={
+                    'text-[10px] uppercase tracking-wide ' +
+                    (s.active ? 'text-gray-300 hover:text-gray-600' : 'text-amber-500 hover:text-amber-700')
+                  }
+                >
+                  {s.active ? 'on' : 'off'}
+                </button>
+                <button
+                  onClick={() => del(s)}
+                  title="Delete"
+                  className="text-gray-300 opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex gap-2">
         <input
           value={name}

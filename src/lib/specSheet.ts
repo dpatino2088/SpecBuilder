@@ -32,6 +32,8 @@ export interface SpecSheetData {
   name: string;
   /** Brand display name (mirrors brandId for the preview / PDF). */
   brand: string;
+  /** Vendor / supplier snapshot (who sells the brand) at save time. */
+  vendor: string;
   /** Brand catalog id (FK to brands) selected in the Builder dropdown. */
   brandId: string;
   /** Category / subcategory catalog ids (drive the dynamic form template). */
@@ -104,6 +106,7 @@ export function createDefaultSpecSheet(): SpecSheetData {
     productName: '',
     name: '',
     brand: '',
+    vendor: '',
     brandId: '',
     categoryId: '',
     subcategoryId: '',

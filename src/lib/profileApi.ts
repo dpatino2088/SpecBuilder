@@ -21,8 +21,11 @@ export interface CreateUserResult {
   ok: boolean;
   email: string;
   role: UserRole;
-  tempPassword: string;
+  /** True when an invitation email was sent (user sets their own password). */
+  invited: boolean;
   emailed: boolean;
+  /** Only present on the temp-password fallback (email not configured). */
+  tempPassword?: string;
 }
 
 async function readFnError(error: unknown): Promise<string> {
@@ -79,7 +82,11 @@ export function useCreateUser() {
       full_name?: string;
     }): Promise<CreateUserResult> => {
       const { data, error } = await supabase.functions.invoke('admin-users', {
-        body: { action: 'create', ...input },
+        body: {
+          action: 'create',
+          ...input,
+          redirectTo: `${window.location.origin}/reset-password`,
+        },
       });
       if (error) throw new Error(await readFnError(error));
       if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
